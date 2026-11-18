@@ -34,3 +34,12 @@ AnyDesk benzeri, sadece sana özel. Üç parça:
 
 ## Notlar
 Görüntü JPEG kareleri olarak WebSocket'ten akar (basit ve her ağda çalışır). İleride gecikmeyi azaltmak için WebRTC'ye geçilebilir.
+
+## Başka birinin PC'sine bağlanmak (ör. Musa)
+Musa'nın PC'sinde `host.py`'yi **Musa'nın kendisi** bilerek başlatmalı (gizli çalışmaz; terminalde görünür). Önerilen:
+```
+python host/host.py --server wss://SUNUCU --token "parola" --room musa --confirm
+```
+- `--room musa`: Musa'nın PC'si ayrı odada; kendi PC'n `yama` odasında kalır.
+- `--confirm`: her bağlantıda Musa'ya "izin verilsin mi?" diye sorar; onaylamadan ekran gitmez.
+- Sen telefondan veya PC tarayıcısından sunucu adresini açıp oda olarak `musa` yazarsın. PC tarayıcısında fiziksel klavye ve fare de çalışır.

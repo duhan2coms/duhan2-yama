@@ -77,13 +77,21 @@ async def session(args):
     async with websockets.connect(url, max_size=2**20, ping_interval=20) as ws:
         await ws.send(json.dumps({"type": "auth", "role": "host", "room": args.room, "token": args.token}))
         print("Sunucuya bağlandı, telefon bekleniyor...")
-        state = {"viewer": False, "inflight": 0}
+        state = {"viewer": False, "inflight": 0, "ok": not args.confirm}
+
+        async def ask():
+            ans = await asyncio.to_thread(input, "Uzak bağlantı isteği geldi. İzin verilsin mi? [e/H] ")
+            if ans.strip().lower() in ("e", "evet", "y", "yes"):
+                state["ok"] = True; print("İzin verildi.")
+            else:
+                state["viewer"] = False
+                await ws.send(json.dumps({"type": "denied"})); print("Reddedildi.")
 
         async def sender():
             interval = 1 / args.fps
             while True:
                 t0 = time.time()
-                if state["viewer"] and state["inflight"] < 2:
+                if state["viewer"] and state["ok"] and state["inflight"] < 2:
                     data, size = await asyncio.to_thread(scr.frame)
                     state["inflight"] += 1
                     await ws.send(data)
@@ -99,6 +107,8 @@ async def session(args):
                 elif m.get("type") == "peer" and m.get("role") == "viewer":
                     state["viewer"] = m["online"]; state["inflight"] = 0
                     print("Telefon", "bağlandı" if m["online"] else "ayrıldı")
+                    if m["online"] and args.confirm:
+                        state["ok"] = False; asyncio.create_task(ask())
                     if m["online"]:
                         w, h = scr.mon["width"], scr.mon["height"]
                         await ws.send(json.dumps({"type": "info", "w": w, "h": h}))
@@ -108,7 +118,7 @@ async def session(args):
                     scr.quality = max(20, min(90, int(m.get("quality", scr.quality))))
                     scr.scale = max(0.2, min(1.0, float(m.get("scale", scr.scale))))
                 else:
-                    await asyncio.to_thread(apply, scr, m, not args.view_only)
+                    await asyncio.to_thread(apply, scr, m, not args.view_only and state["ok"])
 
         await asyncio.gather(sender(), receiver())
 
@@ -122,6 +132,7 @@ async def main():
     p.add_argument("--quality", type=int, default=55)
     p.add_argument("--scale", type=float, default=0.6)
     p.add_argument("--monitor", type=int, default=1, help="1 = ana ekran")
+    p.add_argument("--confirm", action="store_true", help="her bağlantıda terminalden onay iste")
     p.add_argument("--view-only", action="store_true", help="sadece izle, kontrol yok")
     args = p.parse_args()
     if not args.token:

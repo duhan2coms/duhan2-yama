@@ -81,7 +81,8 @@ function connect(auto) {
       $('status').textContent = m.peer ? 'PC bağlı' : 'PC bekleniyor…'; applyQ();
     } else if (m.type === 'peer' && m.role === 'host') {
       $('status').textContent = m.online ? 'PC bağlı' : 'PC çevrimdışı'; if (m.online) applyQ();
-    } else if (m.type === 'error') { $('msg').textContent = m.msg; }
+    } else if (m.type === 'denied') { $('status').textContent = 'PC sahibi bağlantıyı reddetti'; }
+    else if (m.type === 'error') { $('msg').textContent = m.msg; }
   };
   ws.onclose = (e) => {
     if ($('app').style.display === 'flex' && e.code !== 4005) { $('status').textContent = 'Koptu, yeniden deneniyor…'; setTimeout(() => connect(true), 2000); }
@@ -179,6 +180,16 @@ $('bKb').onclick = () => { kbd.focus(); };
 kbd.addEventListener('input', (e) => { if (e.inputType === 'deleteContentBackward') send({ t: 'key', k: 'Backspace' }); else if (e.data) { if (ctrl) { send({ t: 'key', k: e.data.toLowerCase(), mods: ['Control'] }); setCtrl(false); } else send({ t: 'text', s: e.data }); } kbd.value = ''; });
 kbd.addEventListener('keydown', (e) => { const sp = ['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete']; if (sp.includes(e.key)) { e.preventDefault(); send({ t: 'key', k: e.key }); } });
 
+// Masaüstü tarayıcıda fiziksel klavye
+addEventListener('keydown', (e) => {
+  if (document.getElementById('app').style.display !== 'flex' || e.target === kbd || e.isComposing) return;
+  if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
+  e.preventDefault();
+  const mods = ['Control', 'Alt', 'Meta'].filter((k) => e.getModifierState(k));
+  if (mods.length) send({ t: 'key', k: e.key.length === 1 ? e.key.toLowerCase() : e.key, mods: e.shiftKey ? [...mods, 'Shift'] : mods });
+  else if (e.key.length === 1) send({ t: 'text', s: e.key });
+  else send({ t: 'key', k: e.key });
+});
 function setCtrl(v) { ctrl = v; $('bCtrl').classList.toggle('on', v); }
 function setRight(v) { rightNext = v; $('bRight').classList.toggle('on', v); }
 $('bCtrl').onclick = () => setCtrl(!ctrl);
