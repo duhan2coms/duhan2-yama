@@ -1,0 +1,9 @@
+{
+  "name": "yama-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Yama uzak masaüstü röle sunucusu",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}

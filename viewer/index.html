@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<title>Yama Uzak Masaüstü</title>
+<style>
+  :root { --bg:#0f1115; --fg:#e8eaed; --card:#1a1d24; --acc:#4f8cff; --mut:#8b93a1; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:16px system-ui,sans-serif; overflow:hidden; }
+  #login { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .card { background:var(--card); border-radius:16px; padding:24px; width:100%; max-width:360px; }
+  h1 { margin:0 0 16px; font-size:20px; }
+  input { width:100%; padding:12px; margin:6px 0; border-radius:10px; border:1px solid #333a47; background:#0f1115; color:var(--fg); font-size:16px; }
+  button { padding:12px 14px; border:0; border-radius:10px; background:var(--acc); color:#fff; font-size:15px; }
+  #connect { width:100%; margin-top:10px; }
+  #msg { color:#ff7b7b; min-height:20px; margin-top:8px; font-size:14px; }
+  #app { position:fixed; inset:0; display:none; flex-direction:column; }
+  #stage { flex:1; position:relative; overflow:hidden; touch-action:none; }
+  canvas { position:absolute; left:0; top:0; transform-origin:0 0; }
+  #cursor { position:absolute; width:14px; height:14px; margin:-7px 0 0 -7px; border:2px solid #fff; background:rgba(79,140,255,.6); border-radius:50%; pointer-events:none; display:none; z-index:2; }
+  #bar { display:flex; gap:6px; padding:8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 8px; background:var(--card); overflow-x:auto; }
+  #bar button { background:#262b36; white-space:nowrap; }
+  #bar button.on { background:var(--acc); }
+  #status { position:absolute; top:8px; left:8px; z-index:3; font-size:12px; color:var(--mut); background:rgba(0,0,0,.5); padding:4px 8px; border-radius:8px; pointer-events:none; }
+  #kbd { position:fixed; left:-100px; top:0; width:10px; opacity:0; }
+</style>
+</head>
+<body>
+<div id="login"><div class="card">
+  <h1>🖥️ Yama</h1>
+  <input id="room" placeholder="Oda adı" value="yama" autocapitalize="off">
+  <input id="token" type="password" placeholder="Parola">
+  <button id="connect">Bağlan</button>
+  <div id="msg"></div>
+</div></div>
+
+<div id="app">
+  <div id="stage"><div id="status">Bağlanıyor…</div><canvas id="cv"></canvas><div id="cursor"></div></div>
+  <div id="bar">
+    <button id="bMode">Mod: İz sürücü</button>
+    <button id="bKb">⌨ Klavye</button>
+    <button id="bRight">Sağ tık</button>
+    <button id="bEsc">Esc</button>
+    <button id="bTab">Tab</button>
+    <button id="bCtrl">Ctrl</button>
+    <button id="bQ">Kalite: Orta</button>
+    <button id="bFit">Sığdır</button>
+    <button id="bOut">Çıkış</button>
+  </div>
+</div>
+<input id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+
+<script>
+const $ = (id) => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage'), cur = $('cursor');
+let ws, view = { x: 0, y: 0, s: 1 }, mode = 'trackpad', ctrl = false, rightNext = false;
+let ptr = { x: 0.5, y: 0.5 }; // imlecin ekran üzerindeki normalize konumu
+const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]]; let qi = 1;
+const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+$('room').value = localStorage.getItem('yama_room') || 'yama';
+
+function connect(auto) {
+  const room = $('room').value.trim(), token = $('token').value;
+  if (!room || !token) return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/`);
+  ws.binaryType = 'blob';
+  ws.onopen = () => send({ type: 'auth', role: 'viewer', room, token });
+  ws.onmessage = async (e) => {
+    if (typeof e.data !== 'string') {
+      const bmp = await createImageBitmap(e.data);
+      if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; fit(); }
+      ctx.drawImage(bmp, 0, 0); bmp.close(); send({ type: 'ack' }); return;
+    }
+    const m = JSON.parse(e.data);
+    if (m.type === 'ready') {
+      localStorage.setItem('yama_room', room); sessionStorage.setItem('yama_tok', token);
+      $('login').style.display = 'none'; $('app').style.display = 'flex';
+      $('status').textContent = m.peer ? 'PC bağlı' : 'PC bekleniyor…'; applyQ();
+    } else if (m.type === 'peer' && m.role === 'host') {
+      $('status').textContent = m.online ? 'PC bağlı' : 'PC çevrimdışı'; if (m.online) applyQ();
+    } else if (m.type === 'error') { $('msg').textContent = m.msg; }
+  };
+  ws.onclose = (e) => {
+    if ($('app').style.display === 'flex' && e.code !== 4005) { $('status').textContent = 'Koptu, yeniden deneniyor…'; setTimeout(() => connect(true), 2000); }
+    else { $('login').style.display = 'flex'; $('app').style.display = 'none'; if (e.code === 4003) $('msg').textContent = 'Çok fazla hatalı deneme, 10 dk bekle.'; else if (e.code === 4004) $('msg').textContent = 'Parola yanlış.'; }
+  };
+}
+$('connect').onclick = () => connect();
+$('token').addEventListener('keydown', (e) => e.key === 'Enter' && connect());
+const saved = sessionStorage.getItem('yama_tok'); if (saved) { $('token').value = saved; }
+
+function applyQ() { send({ type: 'cfg', quality: QUAL[qi][1], scale: QUAL[qi][2] }); }
+function fit() {
+  const r = stage.getBoundingClientRect(); if (!cv.width) return;
+  view.s = Math.min(r.width / cv.width, r.height / cv.height);
+  view.x = (r.width - cv.width * view.s) / 2; view.y = (r.height - cv.height * view.s) / 2; layout();
+}
+function layout() { cv.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; showCursor(); }
+function showCursor() {
+  if (mode !== 'trackpad') { cur.style.display = 'none'; return; }
+  cur.style.display = 'block';
+  cur.style.left = view.x + ptr.x * cv.width * view.s + 'px'; cur.style.top = view.y + ptr.y * cv.height * view.s + 'px';
+}
+function toNorm(cx, cy) {
+  const r = stage.getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (cx - r.left - view.x) / (cv.width * view.s))), y: Math.min(1, Math.max(0, (cy - r.top - view.y) / (cv.height * view.s))) };
+}
+addEventListener('resize', fit);
+
+// ---- Dokunmatik kontrol ----
+let T = null; // aktif jest
+const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+stage.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  const t = e.touches;
+  if (t.length === 1) {
+    T = { kind: 'one', sx: t[0].clientX, sy: t[0].clientY, lx: t[0].clientX, ly: t[0].clientY, t0: Date.now(), moved: false, drag: false };
+    T.lp = setTimeout(() => { if (!T.moved) { T.drag = true; navigator.vibrate?.(30); if (mode === 'direct') { const n = toNorm(T.sx, T.sy); send({ t: 'move', ...n }); } send({ t: 'down', b: 'left' }); } }, 450);
+    if (mode === 'direct') { const n = toNorm(t[0].clientX, t[0].clientY); ptr = n; send({ t: 'move', ...n }); }
+  } else if (t.length === 2) {
+    if (T?.lp) clearTimeout(T.lp);
+    T = { kind: 'two', d0: dist(t[0], t[1]), ly: (t[0].clientY + t[1].clientY) / 2, lcx: (t[0].clientX + t[1].clientX) / 2, lcy: (t[0].clientY + t[1].clientY) / 2, t0: Date.now(), moved: false, zoom: false, acc: 0 };
+  }
+}, { passive: false });
+stage.addEventListener('touchmove', (e) => {
+  e.preventDefault(); const t = e.touches; if (!T) return;
+  if (T.kind === 'one' && t.length === 1) {
+    const dx = t[0].clientX - T.lx, dy = t[0].clientY - T.ly; T.lx = t[0].clientX; T.ly = t[0].clientY;
+    if (Math.hypot(t[0].clientX - T.sx, t[0].clientY - T.sy) > 6) { T.moved = true; clearTimeout(T.lp); }
+    if (!T.moved) return;
+    if (mode === 'direct') { const n = toNorm(t[0].clientX, t[0].clientY); ptr = n; send({ t: 'move', ...n }); }
+    else {
+      const k = 1.6; // hız çarpanı
+      const rdx = dx * k / (cv.width * view.s), rdy = dy * k / (cv.height * view.s);
+      ptr = { x: Math.min(1, Math.max(0, ptr.x + rdx)), y: Math.min(1, Math.max(0, ptr.y + rdy)) };
+      send({ t: 'rel', dx: rdx, dy: rdy }); showCursor();
+    }
+  } else if (T.kind === 'two' && t.length === 2) {
+    const d = dist(t[0], t[1]), cy = (t[0].clientY + t[1].clientY) / 2, cx = (t[0].clientX + t[1].clientX) / 2;
+    if (Math.abs(d - T.d0) > 25) T.zoom = true;
+    if (T.zoom) { // yakınlaştır ve kaydır (yerel görünüm)
+      const f = d / T.d0, ns = Math.min(6, Math.max(0.2, view.s * f)), r = stage.getBoundingClientRect();
+      const px = cx - r.left, py = cy - r.top;
+      view.x = px - (px - view.x) * (ns / view.s) + (cx - T.lcx); view.y = py - (py - view.y) * (ns / view.s) + (cy - T.lcy); view.s = ns; T.d0 = d; layout();
+    } else if (Math.abs(cy - T.ly) > 0) {
+      T.moved = true; T.acc += cy - T.ly; const steps = Math.trunc(T.acc / 18);
+      if (steps) { send({ t: 'scroll', dy: -steps }); T.acc -= steps * 18; }
+    }
+    T.ly = cy; T.lcx = cx; T.lcy = cy;
+  }
+}, { passive: false });
+stage.addEventListener('touchend', (e) => {
+  e.preventDefault(); if (!T) return;
+  clearTimeout(T.lp);
+  if (T.kind === 'one') {
+    if (T.drag) send({ t: 'up', b: 'left' });
+    else if (!T.moved && Date.now() - T.t0 < 300) {
+      if (mode === 'direct') { const n = toNorm(T.sx, T.sy); send({ t: 'move', ...n }); }
+      const b = rightNext ? 'right' : 'left'; send({ t: 'click', b }); if (rightNext) setRight(false);
+    }
+  } else if (T.kind === 'two' && !T.moved && !T.zoom && Date.now() - T.t0 < 300) send({ t: 'click', b: 'right' });
+  if (e.touches.length === 0) T = null;
+}, { passive: false });
+
+// ---- Fare (masaüstü tarayıcı) ----
+let md = false;
+stage.addEventListener('mousedown', (e) => { md = true; const n = toNorm(e.clientX, e.clientY); send({ t: 'move', ...n }); send({ t: 'down', b: ['left', 'middle', 'right'][e.button] || 'left' }); });
+stage.addEventListener('mousemove', (e) => { if (md) send({ t: 'move', ...toNorm(e.clientX, e.clientY) }); });
+addEventListener('mouseup', (e) => { if (md) { md = false; send({ t: 'up', b: ['left', 'middle', 'right'][e.button] || 'left' }); } });
+stage.addEventListener('contextmenu', (e) => e.preventDefault());
+stage.addEventListener('wheel', (e) => { e.preventDefault(); send({ t: 'scroll', dy: -Math.sign(e.deltaY) * 2 }); }, { passive: false });
+
+// ---- Klavye ----
+const kbd = $('kbd');
+$('bKb').onclick = () => { kbd.focus(); };
+kbd.addEventListener('input', (e) => { if (e.inputType === 'deleteContentBackward') send({ t: 'key', k: 'Backspace' }); else if (e.data) { if (ctrl) { send({ t: 'key', k: e.data.toLowerCase(), mods: ['Control'] }); setCtrl(false); } else send({ t: 'text', s: e.data }); } kbd.value = ''; });
+kbd.addEventListener('keydown', (e) => { const sp = ['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete']; if (sp.includes(e.key)) { e.preventDefault(); send({ t: 'key', k: e.key }); } });
+
+function setCtrl(v) { ctrl = v; $('bCtrl').classList.toggle('on', v); }
+function setRight(v) { rightNext = v; $('bRight').classList.toggle('on', v); }
+$('bCtrl').onclick = () => setCtrl(!ctrl);
+$('bRight').onclick = () => setRight(!rightNext);
+$('bEsc').onclick = () => send({ t: 'key', k: 'Escape' });
+$('bTab').onclick = () => send({ t: 'key', k: 'Tab' });
+$('bFit').onclick = fit;
+$('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; $('bMode').textContent = 'Mod: ' + (mode === 'trackpad' ? 'İz sürücü' : 'Doğrudan'); showCursor(); };
+$('bQ').onclick = () => { qi = (qi + 1) % QUAL.length; $('bQ').textContent = 'Kalite: ' + QUAL[qi][0]; applyQ(); };
+$('bOut').onclick = () => { sessionStorage.removeItem('yama_tok'); ws && ws.close(4005); location.reload(); };
+</script>
+</body>
+</html>
