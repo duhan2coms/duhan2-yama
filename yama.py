@@ -10,12 +10,20 @@ from concurrent.futures import ThreadPoolExecutor
 
 from aiohttp import web, WSMsgType
 
+DPI_MODE = "yok"
 if sys.platform == "win32":  # doğru fare koordinatları için DPI farkındalığı (pynput'tan ÖNCE)
-    try:
-        import ctypes
-        ctypes.windll.shcore.SetProcessDpiAwareness(2)
-    except Exception:
-        pass
+    import ctypes
+    for _name, _fn in (
+        ("PerMonitorV2", lambda: ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))),
+        ("PerMonitor", lambda: ctypes.windll.shcore.SetProcessDpiAwareness(2) == 0),
+        ("System", lambda: ctypes.windll.user32.SetProcessDPIAware()),
+    ):
+        try:
+            if _fn():
+                DPI_MODE = _name
+                break
+        except Exception:
+            pass
 
 import mss
 from PIL import Image
@@ -343,6 +351,21 @@ def _win_apply(m):
         return False
 
 
+def click_info():
+    """Tıklama sonrası telefona gösterilecek: ön plandaki pencere, yetki ve imlecin bulunduğu ekran."""
+    px, py = mouse.position
+    where = next((i for i, mo in enumerate(MONS) if i and mo["left"] <= px < mo["left"] + mo["width"]
+                  and mo["top"] <= py < mo["top"] + mo["height"]), None)
+    info = {"pos": [int(px), int(py)], "screen": where}
+    if WIN_INPUT:
+        try:
+            title, pid, el = fg_info()
+            info.update({"fg": title, "el": el, "admin": i_am_admin()})
+        except Exception:
+            pass
+    return info
+
+
 def apply_input(idx, m):
     mon = MONS[idx]
     t = m.get("t")
@@ -503,16 +526,29 @@ async def ws_handler(request):
             elif t == "cfg":
                 cfg["quality"] = max(20, min(90, int(m.get("quality", cfg["quality"]))))
                 cfg["scale"] = max(0.2, min(1.0, float(m.get("scale", cfg["scale"]))))
-                if "monitor" in m and int(m["monitor"]) in [x["id"] for x in mons]:
+                if "monitor" in m and int(m["monitor"]) in [x["id"] for x in mons] and int(m["monitor"]) != cfg["monitor"]:
                     cfg["monitor"] = int(m["monitor"])
+                    fstate.clear()
+                    mon = MONS[cfg["monitor"]]
+                    print(f"[{time.strftime('%H:%M:%S')}] Ekran değişti -> {cfg['monitor']}  ({mon['width']}x{mon['height']} @ {mon['left']},{mon['top']})")
+                    if not a.view_only:  # gerçek imleç de yeni ekrana geçsin (tıklama doğru ekrana gitsin)
+                        try:
+                            await loop.run_in_executor(input_worker, apply_input, cfg["monitor"], {"t": "move", "x": 0.5, "y": 0.5})
+                        except Exception as e:
+                            print("imleç taşınamadı:", e)
                     await ws.send_str(json.dumps({"type": "monitors", "list": mons, "current": cfg["monitor"]}))
             elif not a.view_only and "t" in m:
                 try:
                     await loop.run_in_executor(input_worker, apply_input, cfg["monitor"], m)
                     if m.get("t") == "clipset":
                         await ws.send_str(json.dumps({"type": "clip_ok"}))
+                    elif m.get("t") == "click":
+                        info = await loop.run_in_executor(input_worker, click_info)
+                        await ws.send_str(json.dumps({"type": "clickres", "ok": True, **info}))
                 except Exception as e:
                     print("girdi hatası:", e)
+                    if m.get("t") == "click":
+                        await ws.send_str(json.dumps({"type": "clickres", "ok": False, "msg": str(e)[:150]}))
                     if m.get("t") == "clipset":
                         await ws.send_str(json.dumps({"type": "clip_err", "msg": str(e)[:200]}))
     finally:
@@ -632,9 +668,11 @@ def main():
             pass
     url = f"http://{lan_ip()}:{a.port}"
     print("=" * 50)
-    print(" YAMA v3.1 çalışıyor   girdi: " + ("SendInput (tarama kodu)" if WIN_INPUT else "pynput"))
+    print(" YAMA v3.3 çalışıyor   girdi: " + ("SendInput (tarama kodu)" if WIN_INPUT else "pynput"))
     print(f" Aç      : {url}")
     print(f" Parola  : {a.password}" + note)
+    print(" DPI modu: " + DPI_MODE + "   Ekranlar: " + " | ".join(
+        f"{i}: {mo['width']}x{mo['height']} @({mo['left']},{mo['top']})" for i, mo in enumerate(MONS) if i))
     print(" Tailscale ile: PC'nin 100.x.x.x adresini kullan. Durdurmak için Ctrl+C.")
     print("=" * 50)
     try:
