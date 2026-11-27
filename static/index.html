@@ -44,6 +44,7 @@
     <button id="bEsc">Esc</button>
     <button id="bTab">Tab</button>
     <button id="bCtrl">Ctrl</button>
+    <button id="bMon">Ekran: 1</button>
     <button id="bQ">Kalite: Orta</button>
     <button id="bFit">Sığdır</button>
     <button id="bOut">Çıkış</button>
@@ -55,6 +56,7 @@
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage'), cur = $('cursor');
 let ws, view = { x: 0, y: 0, s: 1 }, mode = 'trackpad', ctrl = false, rightNext = false;
+let mons = [], curMon = 1;
 let ptr = { x: 0.5, y: 0.5 }; // imlecin ekran üzerindeki normalize konumu
 const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]]; let qi = 1;
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
@@ -77,6 +79,10 @@ function connect(auto) {
       sessionStorage.setItem('yama_tok', token);
       $('login').style.display = 'none'; $('app').style.display = 'flex';
       $('status').textContent = m.peer ? 'PC bağlı' : 'PC bekleniyor…'; applyQ();
+    } else if (m.type === 'monitors') {
+      mons = m.list; curMon = m.current; const mm = mons.find((x) => x.id === curMon); $('bMon').textContent = mm ? mm.name : 'Ekran';
+    } else if (m.type === 'cur') {
+      if (!(T && T.moved)) { ptr = { x: m.x, y: m.y }; showCursor(); }
     } else if (m.type === 'peer' && m.role === 'host') {
       $('status').textContent = m.online ? 'PC bağlı' : 'PC çevrimdışı'; if (m.online) applyQ();
     } else if (m.type === 'denied') { $('status').textContent = 'PC sahibi bağlantıyı reddetti'; }
@@ -99,7 +105,6 @@ function fit() {
 }
 function layout() { cv.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; showCursor(); }
 function showCursor() {
-  if (mode !== 'trackpad') { cur.style.display = 'none'; return; }
   cur.style.display = 'block';
   cur.style.left = view.x + ptr.x * cv.width * view.s + 'px'; cur.style.top = view.y + ptr.y * cv.height * view.s + 'px';
 }
@@ -196,6 +201,7 @@ $('bEsc').onclick = () => send({ t: 'key', k: 'Escape' });
 $('bTab').onclick = () => send({ t: 'key', k: 'Tab' });
 $('bFit').onclick = fit;
 $('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; $('bMode').textContent = 'Mod: ' + (mode === 'trackpad' ? 'İz sürücü' : 'Doğrudan'); showCursor(); };
+$('bMon').onclick = () => { if (mons.length < 2) return; const i = mons.findIndex((x) => x.id === curMon); send({ type: 'cfg', quality: QUAL[qi][1], scale: QUAL[qi][2], monitor: mons[(i + 1) % mons.length].id }); };
 $('bQ').onclick = () => { qi = (qi + 1) % QUAL.length; $('bQ').textContent = 'Kalite: ' + QUAL[qi][0]; applyQ(); };
 $('bOut').onclick = () => { sessionStorage.removeItem('yama_tok'); ws && ws.close(4005); location.reload(); };
 </script>

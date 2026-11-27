@@ -50,7 +50,17 @@ def grab(monitor_idx, scale, quality):
         img = img.resize((max(1, int(img.width * scale)), max(1, int(img.height * scale))), Image.BILINEAR)
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=quality)
-    return buf.getvalue()
+    px, py = mouse.position
+    cur = {"type": "cur", "x": round((px - mon["left"]) / mon["width"], 4), "y": round((py - mon["top"]) / mon["height"], 4)}
+    return buf.getvalue(), cur
+
+
+def list_monitors():
+    if not hasattr(_local, "sct"):
+        _local.sct = mss.mss()
+    n = len(_local.sct.monitors) - 1
+    ids = list(range(1, n + 1)) + ([0] if n > 1 else [])
+    return [{"id": i, "name": "Hepsi" if i == 0 else f"Ekran {i}"} for i in ids]
 
 
 def monitor_rect(idx):
@@ -139,7 +149,9 @@ async def ws_handler(request):
     await ws.send_str(json.dumps({"type": "ready", "peer": True}))
     await ws.send_str(json.dumps({"type": "peer", "role": "host", "online": True}))
 
-    cfg = {"scale": a.scale, "quality": a.quality}
+    cfg = {"scale": a.scale, "quality": a.quality, "monitor": a.monitor}
+    mons = await asyncio.get_running_loop().run_in_executor(worker, list_monitors)
+    await ws.send_str(json.dumps({"type": "monitors", "list": mons, "current": cfg["monitor"]}))
     inflight = {"n": 0}
 
     async def stream():
@@ -148,9 +160,10 @@ async def ws_handler(request):
         while not ws.closed:
             t0 = time.time()
             if inflight["n"] < 2:
-                data = await loop.run_in_executor(worker, grab, a.monitor, cfg["scale"], cfg["quality"])
+                data, cur = await loop.run_in_executor(worker, grab, cfg["monitor"], cfg["scale"], cfg["quality"])
                 inflight["n"] += 1
                 await ws.send_bytes(data)
+                await ws.send_str(json.dumps(cur))
             await asyncio.sleep(max(0.005, interval - (time.time() - t0)))
 
     task = asyncio.create_task(stream())
@@ -168,9 +181,12 @@ async def ws_handler(request):
             elif t == "cfg":
                 cfg["quality"] = max(20, min(90, int(m.get("quality", cfg["quality"]))))
                 cfg["scale"] = max(0.2, min(1.0, float(m.get("scale", cfg["scale"]))))
+                if "monitor" in m and int(m["monitor"]) in [x["id"] for x in mons]:
+                    cfg["monitor"] = int(m["monitor"])
+                    await ws.send_str(json.dumps({"type": "monitors", "list": mons, "current": cfg["monitor"]}))
             elif not a.view_only and "t" in m:
                 try:
-                    await asyncio.get_running_loop().run_in_executor(worker, apply_input, a.monitor, m)
+                    await asyncio.get_running_loop().run_in_executor(worker, apply_input, cfg["monitor"], m)
                 except Exception as e:
                     print("girdi hatası:", e)
     finally:
@@ -211,6 +227,14 @@ def main():
     if len(a.password) < 8:
         sys.exit("Parola en az 8 karakter olmalı.")
 
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            if not ctypes.windll.shell32.IsUserAnAdmin():
+                print("UYARI: Yönetici olarak çalışmıyorsun. Yönetici yetkili pencerelerde (bazı oyunlar, Görev Yöneticisi)\n"
+                      "       tıklama/klavye çalışmaz. baslat.bat'a sağ tık > Yönetici olarak çalıştır.\n")
+        except Exception:
+            pass
     url = f"http://{lan_ip()}:{a.port}"
     print("=" * 50)
     print(" YAMA çalışıyor")
