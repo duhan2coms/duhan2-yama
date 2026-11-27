@@ -3,3 +3,4 @@ mss>=9
 Pillow>=10
 pynput>=1.7
 qrcode>=7
+pyperclip>=1.8

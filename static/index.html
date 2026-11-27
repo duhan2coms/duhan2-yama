@@ -7,67 +7,111 @@
 <title>Yama Uzak Masaüstü</title>
 <style>
   :root { --bg:#0f1115; --fg:#e8eaed; --card:#1a1d24; --acc:#4f8cff; --mut:#8b93a1; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:16px system-ui,sans-serif; overflow:hidden; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:16px system-ui,sans-serif; overflow:hidden; overscroll-behavior:none; }
   #login { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; padding:16px; }
   .card { background:var(--card); border-radius:16px; padding:24px; width:100%; max-width:360px; }
   h1 { margin:0 0 16px; font-size:20px; }
-  input { width:100%; padding:12px; margin:6px 0; border-radius:10px; border:1px solid #333a47; background:#0f1115; color:var(--fg); font-size:16px; }
-  button { padding:12px 14px; border:0; border-radius:10px; background:var(--acc); color:#fff; font-size:15px; }
-  #connect { width:100%; margin-top:10px; }
+  input[type=password], input[type=text] { width:100%; padding:12px; margin:6px 0; border-radius:10px; border:1px solid #333a47; background:#0f1115; color:var(--fg); font-size:16px; -webkit-user-select:text; user-select:text; }
+  label.rem { display:block; margin:8px 0; color:var(--mut); font-size:14px; }
+  button { padding:11px 13px; border:0; border-radius:10px; background:var(--acc); color:#fff; font-size:14px; }
+  #connect { width:100%; margin-top:10px; font-size:16px; }
   #msg { color:#ff7b7b; min-height:20px; margin-top:8px; font-size:14px; }
   #app { position:fixed; inset:0; display:none; flex-direction:column; }
   #stage { flex:1; position:relative; overflow:hidden; touch-action:none; }
-  canvas { position:absolute; left:0; top:0; transform-origin:0 0; }
-  #cursor { position:absolute; width:14px; height:14px; margin:-7px 0 0 -7px; border:2px solid #fff; background:rgba(79,140,255,.6); border-radius:50%; pointer-events:none; display:none; z-index:2; }
-  #bar { display:flex; gap:6px; padding:8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) 8px; background:var(--card); overflow-x:auto; }
-  #bar button { background:#262b36; white-space:nowrap; }
-  #bar button.on { background:var(--acc); }
-  #status { position:absolute; top:8px; left:8px; z-index:3; font-size:12px; color:var(--mut); background:rgba(0,0,0,.5); padding:4px 8px; border-radius:8px; pointer-events:none; }
+  canvas { position:absolute; left:0; top:0; transform-origin:0 0; image-rendering:auto; }
+  #cursor { position:absolute; width:22px; height:30px; margin:-2px 0 0 -2px; pointer-events:none; display:none; z-index:2; background-repeat:no-repeat; filter:drop-shadow(0 0 2px rgba(0,0,0,.6)); }
+  .rip { position:absolute; width:34px; height:34px; margin:-17px 0 0 -17px; border-radius:50%; border:2px solid #4f8cff; pointer-events:none; z-index:2; animation:rip .4s ease-out forwards; }
+  .rip.r { border-color:#ffb84f; } .rip.m { border-color:#6fe08a; }
+  @keyframes rip { from { transform:scale(.3); opacity:1; } to { transform:scale(1.4); opacity:0; } }
+  .bar { display:flex; gap:6px; padding:6px 8px; background:var(--card); overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  #bar { padding-bottom:calc(8px + env(safe-area-inset-bottom)); }
+  #keys { display:none; border-bottom:1px solid #262b36; }
+  .bar button { background:#262b36; white-space:nowrap; flex:0 0 auto; }
+  .bar button.on { background:var(--acc); }
+  #status { position:absolute; top:8px; left:8px; z-index:3; font-size:12px; color:var(--mut); background:rgba(0,0,0,.55); padding:4px 8px; border-radius:8px; pointer-events:none; }
   #kbd { position:fixed; left:-100px; top:0; width:10px; opacity:0; }
+  #clipbox { position:fixed; inset:0; background:rgba(0,0,0,.7); display:none; align-items:center; justify-content:center; padding:16px; z-index:10; }
+  #clipbox .card { max-width:480px; }
+  #clipbox textarea { width:100%; height:130px; border-radius:10px; border:1px solid #333a47; background:#0f1115; color:var(--fg); font-size:15px; padding:10px; -webkit-user-select:text; user-select:text; }
+  #clipbox .row { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
 </style>
 </head>
 <body>
 <div id="login"><div class="card">
   <h1>🖥️ Yama</h1>
-  <input id="token" type="password" placeholder="Parola">
+  <input id="token" type="password" placeholder="Parola" autocomplete="current-password">
+  <label class="rem"><input id="remember" type="checkbox" checked> Bu cihazda hatırla</label>
   <button id="connect">Bağlan</button>
   <div id="msg"></div>
 </div></div>
 
 <div id="app">
   <div id="stage"><div id="status">Bağlanıyor…</div><canvas id="cv"></canvas><div id="cursor"></div></div>
-  <div id="bar">
+  <div id="keys" class="bar"></div>
+  <div id="bar" class="bar">
     <button id="bMode">Mod: İz sürücü</button>
+    <button id="bDrag">Sürükle: kapalı</button>
     <button id="bKb">⌨ Klavye</button>
-    <button id="bRight">Sağ tık</button>
-    <button id="bEsc">Esc</button>
-    <button id="bTab">Tab</button>
-    <button id="bCtrl">Ctrl</button>
+    <button id="bKeys">Tuşlar</button>
+    <button id="bClip">Pano</button>
+    <button id="bFile">Dosya</button>
     <button id="bMon">Ekran: 1</button>
+    <button id="bSens">Hız: Normal</button>
     <button id="bQ">Kalite: Orta</button>
     <button id="bFit">Sığdır</button>
     <button id="bOut">Çıkış</button>
   </div>
 </div>
 <input id="kbd" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false">
+<input id="fileIn" type="file" style="display:none">
+
+<div id="clipbox"><div class="card">
+  <h1>Pano / Yazı</h1>
+  <textarea id="clipTxt" placeholder="Buraya yaz ya da PC panosunu getir"></textarea>
+  <div class="row">
+    <button id="cSet">PC panosuna koy</button>
+    <button id="cGet">PC panosunu getir</button>
+    <button id="cType">PC'de yaz</button>
+    <button id="cCopy">Telefona kopyala</button>
+    <button id="cClose" style="background:#262b36">Kapat</button>
+  </div>
+  <div id="clipMsg" style="margin-top:8px;color:var(--mut);font-size:13px;min-height:18px"></div>
+</div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d'), stage = $('stage'), cur = $('cursor');
-let ws, view = { x: 0, y: 0, s: 1 }, mode = 'trackpad', ctrl = false, rightNext = false;
-let mons = [], curMon = 1;
-let ptr = { x: 0.5, y: 0.5 }; // imlecin ekran üzerindeki normalize konumu
-const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]]; let qi = 1;
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+                set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+                del(k) { try { localStorage.removeItem(k); } catch {} } };
+
+let ws, TOKEN = '', view = { x: 0, y: 0, s: 1 }, mode = 'trackpad', dragLock = false, ctrl = false;
+let ptr = { x: 0.5, y: 0.5 };            // PC'deki gerçek imleç (0..1), sunucudan gelir
+let mons = [], curMon = 1, qi = 1, sensI = 1, G = null, lastTap = { t: 0, x: 0, y: 0 };
+const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]];
+const SENS = [['Düşük', 0.7], ['Normal', 1], ['Yüksek', 1.4], ['Çok yüksek', 2]];
+sensI = Math.min(3, Math.max(0, parseInt(store.get('yama_sens') || '1', 10) || 1));
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 
-function connect(auto) {
-  const token = $('token').value;
-  if (!token) return;
+// ---- Fare komutlarını birleştir: en fazla ekran yenileme hızında gönder ----
+let pend = { dx: 0, dy: 0, abs: null }, raf = 0;
+function flushNow() {
+  if (raf) { cancelAnimationFrame(raf); raf = 0; }
+  if (pend.abs) { send({ t: 'move', x: +pend.abs.x.toFixed(5), y: +pend.abs.y.toFixed(5) }); pend.abs = null; }
+  if (pend.dx || pend.dy) { send({ t: 'rel', dx: +pend.dx.toFixed(6), dy: +pend.dy.toFixed(6) }); pend.dx = pend.dy = 0; }
+}
+function queueMove() { if (!raf) raf = requestAnimationFrame(flushNow); }
+function sendNow(o) { flushNow(); send(o); }
+
+// ---- Bağlantı ----
+function connect() {
+  TOKEN = $('token').value; if (!TOKEN) return;
+  $('msg').textContent = '';
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.binaryType = 'blob';
-  ws.onopen = () => send({ type: 'auth', token });
+  ws.onopen = () => send({ type: 'auth', token: TOKEN });
   ws.onmessage = async (e) => {
     if (typeof e.data !== 'string') {
       const bmp = await createImageBitmap(e.data);
@@ -76,116 +120,181 @@ function connect(auto) {
     }
     const m = JSON.parse(e.data);
     if (m.type === 'ready') {
-      sessionStorage.setItem('yama_tok', token);
+      if ($('remember').checked) store.set('yama_tok', TOKEN); else store.del('yama_tok');
       $('login').style.display = 'none'; $('app').style.display = 'flex';
-      $('status').textContent = m.peer ? 'PC bağlı' : 'PC bekleniyor…'; applyQ();
+      $('status').textContent = 'PC bağlı'; applyQ();
     } else if (m.type === 'monitors') {
-      mons = m.list; curMon = m.current; const mm = mons.find((x) => x.id === curMon); $('bMon').textContent = mm ? mm.name : 'Ekran';
+      mons = m.list; curMon = m.current;
+      const mm = mons.find((x) => x.id === curMon); $('bMon').textContent = mm ? mm.name : 'Ekran';
+      $('bMon').style.display = mons.length < 2 ? 'none' : '';
     } else if (m.type === 'cur') {
-      if (!(T && T.moved)) { ptr = { x: m.x, y: m.y }; showCursor(); }
-    } else if (m.type === 'peer' && m.role === 'host') {
-      $('status').textContent = m.online ? 'PC bağlı' : 'PC çevrimdışı'; if (m.online) applyQ();
-    } else if (m.type === 'denied') { $('status').textContent = 'PC sahibi bağlantıyı reddetti'; }
-    else if (m.type === 'error') { $('msg').textContent = m.msg; }
+      ptr = { x: m.x, y: m.y }; showCursor(); if (!(G && G.k === 'two')) follow();
+    } else if (m.type === 'clip') { $('clipTxt').value = m.s; $('clipMsg').textContent = 'PC panosu getirildi.';
+    } else if (m.type === 'clip_ok') { $('clipMsg').textContent = 'PC panosuna konuldu.';
+    } else if (m.type === 'clip_err') { $('clipMsg').textContent = 'Pano hatası: ' + m.msg;
+    } else if (m.type === 'denied') { $('status').textContent = 'PC sahibi bağlantıyı reddetti';
+    } else if (m.type === 'error') { $('msg').textContent = m.msg; }
   };
   ws.onclose = (e) => {
-    if ($('app').style.display === 'flex' && e.code !== 4005) { $('status').textContent = 'Koptu, yeniden deneniyor…'; setTimeout(() => connect(true), 2000); }
-    else { $('login').style.display = 'flex'; $('app').style.display = 'none'; if (e.code === 4003) $('msg').textContent = 'Çok fazla hatalı deneme, 10 dk bekle.'; else if (e.code === 4004) $('msg').textContent = 'Parola yanlış.'; }
+    if ($('app').style.display === 'flex' && e.code !== 4005 && e.code !== 4006) {
+      $('status').textContent = 'Koptu, yeniden deneniyor…'; setTimeout(connect, 2000);
+    } else {
+      $('login').style.display = 'flex'; $('app').style.display = 'none';
+      if (e.code === 4003) $('msg').textContent = 'Çok fazla hatalı deneme, 10 dk bekle.';
+      else if (e.code === 4004) { $('msg').textContent = 'Parola yanlış.'; store.del('yama_tok'); }
+      else if (e.code === 4005) $('msg').textContent = 'Başka bir cihaz bağlandı.';
+      else if (e.code === 4006) $('msg').textContent = 'PC sahibi bağlantıyı reddetti.';
+    }
   };
 }
-$('connect').onclick = () => connect();
+$('connect').onclick = connect;
 $('token').addEventListener('keydown', (e) => e.key === 'Enter' && connect());
-const saved = sessionStorage.getItem('yama_tok'); if (saved) { $('token').value = saved; }
+{ const t = store.get('yama_tok'); if (t) { $('token').value = t; connect(); } }
 
 function applyQ() { send({ type: 'cfg', quality: QUAL[qi][1], scale: QUAL[qi][2] }); }
+
+// ---- Görünüm: sığdır, yakınlaştır, imleci takip et ----
 function fit() {
   const r = stage.getBoundingClientRect(); if (!cv.width) return;
   view.s = Math.min(r.width / cv.width, r.height / cv.height);
   view.x = (r.width - cv.width * view.s) / 2; view.y = (r.height - cv.height * view.s) / 2; layout();
 }
 function layout() { cv.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.s})`; showCursor(); }
-function showCursor() {
-  cur.style.display = 'block';
-  cur.style.left = view.x + ptr.x * cv.width * view.s + 'px'; cur.style.top = view.y + ptr.y * cv.height * view.s + 'px';
+const CUR_SVG = "<svg xmlns='http://www.w3.org/2000/svg' width='22' height='30' viewBox='0 0 22 30'><path d='M2 2 L2 24 L8 18 L12 28 L16 26 L12 17 L20 17 Z' fill='white' stroke='black' stroke-width='1.6' stroke-linejoin='round'/></svg>";
+cur.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(CUR_SVG)}")`;
+function cursorXY() { return [view.x + ptr.x * cv.width * view.s, view.y + ptr.y * cv.height * view.s]; }
+function showCursor() { const [x, y] = cursorXY(); cur.style.display = 'block'; cur.style.left = x + 'px'; cur.style.top = y + 'px'; }
+function follow() { // yakınlaştırılmışken imleç kenara yaklaşırsa görünümü kaydır
+  const r = stage.getBoundingClientRect(), [cx, cy] = cursorXY(), m = 56;
+  const W = cv.width * view.s, H = cv.height * view.s; let nx = view.x, ny = view.y;
+  if (W > r.width) { if (cx < m) nx += m - cx; else if (cx > r.width - m) nx -= cx - (r.width - m); nx = Math.min(0, Math.max(r.width - W, nx)); }
+  if (H > r.height) { if (cy < m) ny += m - cy; else if (cy > r.height - m) ny -= cy - (r.height - m); ny = Math.min(0, Math.max(r.height - H, ny)); }
+  if (nx !== view.x || ny !== view.y) { view.x = nx; view.y = ny; layout(); }
 }
 function toNorm(cx, cy) {
   const r = stage.getBoundingClientRect();
-  return { x: Math.min(1, Math.max(0, (cx - r.left - view.x) / (cv.width * view.s))), y: Math.min(1, Math.max(0, (cy - r.top - view.y) / (cv.height * view.s))) };
+  return { x: Math.min(1, Math.max(0, (cx - r.left - view.x) / (cv.width * view.s))),
+           y: Math.min(1, Math.max(0, (cy - r.top - view.y) / (cv.height * view.s))) };
+}
+function ripple(kind) {
+  const [x, y] = cursorXY(), d = document.createElement('div');
+  d.className = 'rip ' + (kind || ''); d.style.left = x + 'px'; d.style.top = y + 'px';
+  stage.appendChild(d); d.addEventListener('animationend', () => d.remove());
 }
 addEventListener('resize', fit);
 
-// ---- Dokunmatik kontrol ----
-let T = null; // aktif jest
+// ---- İmleç hızlanma eğrisi (libinput benzeri): çok yavaşta frenleme, normalde 1:1, hızlıda 3.5x'e kadar ----
+function gain(v) { // v: parmak hızı (px/ms)
+  let g;
+  if (v < 0.05) g = 0.7;
+  else if (v < 0.3) g = 0.7 + (v - 0.05) / 0.25 * 0.3;
+  else if (v < 2.5) g = 1 + (v - 0.3) / 2.2 * 2.5;
+  else g = 3.5;
+  return g * SENS[sensI][1];
+}
+
+// ---- Tıklama yardımcıları ----
+function doClick(b, n) { sendNow({ t: 'click', b, n: n || 1 }); ripple(b === 'right' ? 'r' : b === 'middle' ? 'm' : ''); navigator.vibrate?.(8); }
+const press = (b) => sendNow({ t: 'down', b });
+const release = (b) => sendNow({ t: 'up', b });
+
+// ---- Dokunmatik hareketler ----
+// 1 parmak: sürükle=imleç, dokun=sol tık, çift dokun=çift tık, dokun+basılı tut+sürükle=sürükle-bırak,
+//           basılı tut=sağ tık | 2 parmak: dokun=sağ tık, dikey/yatay=kaydır, aç/kapa=yakınlaştır | 3 parmak dokun=orta tık
 const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 stage.addEventListener('touchstart', (e) => {
-  e.preventDefault();
-  const t = e.touches;
+  e.preventDefault(); const t = e.touches, now = e.timeStamp;
+  if (G && G.drag) release('left');
+  if (G && G.lp) clearTimeout(G.lp);
   if (t.length === 1) {
-    T = { kind: 'one', sx: t[0].clientX, sy: t[0].clientY, lx: t[0].clientX, ly: t[0].clientY, t0: Date.now(), moved: false, drag: false };
-    T.lp = setTimeout(() => { if (!T.moved) { T.drag = true; navigator.vibrate?.(30); if (mode === 'direct') { const n = toNorm(T.sx, T.sy); send({ t: 'move', ...n }); } send({ t: 'down', b: 'left' }); } }, 450);
-    if (mode === 'direct') { const n = toNorm(t[0].clientX, t[0].clientY); ptr = n; send({ t: 'move', ...n }); }
+    G = { k: 'one', sx: t[0].clientX, sy: t[0].clientY, lx: t[0].clientX, ly: t[0].clientY, lt: now, t0: Date.now(), moved: false, adx: 0, ady: 0, v: 0, drag: false, fired: false };
+    if (mode === 'direct') { const n = toNorm(t[0].clientX, t[0].clientY); ptr = n; pend.abs = n; flushNow(); showCursor(); }
+    if (dragLock || (mode === 'trackpad' && Date.now() - lastTap.t < 320 && Math.hypot(lastTap.x - t[0].clientX, lastTap.y - t[0].clientY) < 40)) {
+      G.drag = true; lastTap.t = 0; press('left'); navigator.vibrate?.(15);
+    } else {
+      G.lp = setTimeout(() => { if (G && G.k === 'one' && !G.moved) { G.fired = true; navigator.vibrate?.(30); doClick('right'); } }, 550);
+    }
   } else if (t.length === 2) {
-    if (T?.lp) clearTimeout(T.lp);
-    T = { kind: 'two', d0: dist(t[0], t[1]), ly: (t[0].clientY + t[1].clientY) / 2, lcx: (t[0].clientX + t[1].clientX) / 2, lcy: (t[0].clientY + t[1].clientY) / 2, t0: Date.now(), moved: false, zoom: false, acc: 0 };
+    G = { k: 'two', d0: dist(t[0], t[1]), cx: (t[0].clientX + t[1].clientX) / 2, cy: (t[0].clientY + t[1].clientY) / 2, t0: Date.now(), moved: false, zoom: false, accX: 0, accY: 0, lt: now };
+  } else if (t.length === 3) {
+    G = { k: 'three', t0: Date.now() };
   }
-}, { passive: false });
-stage.addEventListener('touchmove', (e) => {
-  e.preventDefault(); const t = e.touches; if (!T) return;
-  if (T.kind === 'one' && t.length === 1) {
-    const dx = t[0].clientX - T.lx, dy = t[0].clientY - T.ly; T.lx = t[0].clientX; T.ly = t[0].clientY;
-    if (Math.hypot(t[0].clientX - T.sx, t[0].clientY - T.sy) > 6) { T.moved = true; clearTimeout(T.lp); }
-    if (!T.moved) return;
-    if (mode === 'direct') { const n = toNorm(t[0].clientX, t[0].clientY); ptr = n; send({ t: 'move', ...n }); }
-    else {
-      const k = 1.6; // hız çarpanı
-      const rdx = dx * k / (cv.width * view.s), rdy = dy * k / (cv.height * view.s);
-      ptr = { x: Math.min(1, Math.max(0, ptr.x + rdx)), y: Math.min(1, Math.max(0, ptr.y + rdy)) };
-      send({ t: 'rel', dx: rdx, dy: rdy }); showCursor();
-    }
-  } else if (T.kind === 'two' && t.length === 2) {
-    const d = dist(t[0], t[1]), cy = (t[0].clientY + t[1].clientY) / 2, cx = (t[0].clientX + t[1].clientX) / 2;
-    if (Math.abs(d - T.d0) > 25) T.zoom = true;
-    if (T.zoom) { // yakınlaştır ve kaydır (yerel görünüm)
-      const f = d / T.d0, ns = Math.min(6, Math.max(0.2, view.s * f)), r = stage.getBoundingClientRect();
-      const px = cx - r.left, py = cy - r.top;
-      view.x = px - (px - view.x) * (ns / view.s) + (cx - T.lcx); view.y = py - (py - view.y) * (ns / view.s) + (cy - T.lcy); view.s = ns; T.d0 = d; layout();
-    } else if (Math.abs(cy - T.ly) > 0) {
-      T.moved = true; T.acc += cy - T.ly; const steps = Math.trunc(T.acc / 18);
-      if (steps) { send({ t: 'scroll', dy: -steps }); T.acc -= steps * 18; }
-    }
-    T.ly = cy; T.lcx = cx; T.lcy = cy;
-  }
-}, { passive: false });
-stage.addEventListener('touchend', (e) => {
-  e.preventDefault(); if (!T) return;
-  clearTimeout(T.lp);
-  if (T.kind === 'one') {
-    if (T.drag) send({ t: 'up', b: 'left' });
-    else if (!T.moved && Date.now() - T.t0 < 300) {
-      if (mode === 'direct') { const n = toNorm(T.sx, T.sy); send({ t: 'move', ...n }); }
-      const b = rightNext ? 'right' : 'left'; send({ t: 'click', b }); if (rightNext) setRight(false);
-    }
-  } else if (T.kind === 'two' && !T.moved && !T.zoom && Date.now() - T.t0 < 300) send({ t: 'click', b: 'right' });
-  if (e.touches.length === 0) T = null;
 }, { passive: false });
 
-// ---- Fare (masaüstü tarayıcı) ----
-let md = false;
-stage.addEventListener('mousedown', (e) => { md = true; const n = toNorm(e.clientX, e.clientY); send({ t: 'move', ...n }); send({ t: 'down', b: ['left', 'middle', 'right'][e.button] || 'left' }); });
-stage.addEventListener('mousemove', (e) => { if (md) send({ t: 'move', ...toNorm(e.clientX, e.clientY) }); });
-addEventListener('mouseup', (e) => { if (md) { md = false; send({ t: 'up', b: ['left', 'middle', 'right'][e.button] || 'left' }); } });
+stage.addEventListener('touchmove', (e) => {
+  e.preventDefault(); const t = e.touches; if (!G) return; const now = e.timeStamp;
+  if (G.k === 'one' && t.length === 1) {
+    const x = t[0].clientX, y = t[0].clientY; let dx = x - G.lx, dy = y - G.ly; G.lx = x; G.ly = y;
+    if (!G.moved) {
+      G.adx += dx; G.ady += dy;
+      if (Math.hypot(G.adx, G.ady) < 8) return;
+      G.moved = true; clearTimeout(G.lp); dx = G.adx; dy = G.ady;
+    }
+    if (mode === 'direct') { const n = toNorm(x, y); ptr = n; pend.abs = n; queueMove(); showCursor(); return; }
+    const dt = Math.max(4, now - G.lt); G.lt = now;
+    G.v = 0.6 * (Math.hypot(dx, dy) / dt) + 0.4 * G.v;               // hız (yumuşatılmış)
+    const g = gain(G.v), W = cv.width * view.s, H = cv.height * view.s;
+    const nx = dx * g / W, ny = dy * g / H;                           // PC ekranının oranı olarak
+    pend.dx += nx; pend.dy += ny; queueMove();
+    ptr = { x: Math.min(1, Math.max(0, ptr.x + nx)), y: Math.min(1, Math.max(0, ptr.y + ny)) };
+    showCursor(); follow();
+  } else if (G.k === 'two' && t.length === 2) {
+    const d = dist(t[0], t[1]), cx = (t[0].clientX + t[1].clientX) / 2, cy = (t[0].clientY + t[1].clientY) / 2;
+    const dt = Math.max(4, now - G.lt); G.lt = now;
+    if (!G.zoom && !G.moved && Math.abs(d - G.d0) > 28) G.zoom = true;
+    if (G.zoom) {
+      const f = d / G.d0, ns = Math.min(8, Math.max(0.15, view.s * f)), r = stage.getBoundingClientRect(), px = cx - r.left, py = cy - r.top;
+      view.x = px - (px - view.x) * (ns / view.s) + (cx - G.cx); view.y = py - (py - view.y) * (ns / view.s) + (cy - G.cy); view.s = ns; G.d0 = d; layout();
+    } else {
+      const dx = cx - G.cx, dy = cy - G.cy;
+      if (!G.moved && Math.hypot(dx, dy) < 6) { return; }
+      G.moved = true;
+      const boost = 1 + Math.min(1.5, Math.hypot(dx, dy) / dt);
+      G.accY += dy * boost; G.accX += dx * boost;
+      const sy = Math.trunc(G.accY / 16), sx = Math.trunc(G.accX / 16);
+      if (sy || sx) { send({ t: 'scroll', dy: sy, dx: -sx }); G.accY -= sy * 16; G.accX -= sx * 16; }
+    }
+    G.cx = cx; G.cy = cy;
+  }
+}, { passive: false });
+
+stage.addEventListener('touchend', (e) => {
+  e.preventDefault(); if (!G) return; clearTimeout(G.lp);
+  const dur = Date.now() - G.t0;
+  if (G.k === 'one') {
+    if (G.drag) release('left');
+    else if (!G.fired && !G.moved && dur < 300) {
+      if (mode === 'direct') flushNow();
+      doClick('left'); lastTap = { t: Date.now(), x: G.sx, y: G.sy };
+    }
+  } else if (G.k === 'two' && !G.moved && !G.zoom && dur < 350) doClick('right');
+  else if (G.k === 'three' && dur < 350) doClick('middle');
+  G = null;
+}, { passive: false });
+stage.addEventListener('touchcancel', () => { if (G && G.drag) release('left'); if (G) clearTimeout(G.lp); G = null; });
+
+// ---- Fare (bilgisayar tarayıcısı) ----
+const MB = ['left', 'middle', 'right'];
+function mouseAbs(e) { pend.abs = toNorm(e.clientX, e.clientY); queueMove(); }
+stage.addEventListener('mousemove', mouseAbs);
+stage.addEventListener('mousedown', (e) => { mouseAbs(e); press(MB[e.button] || 'left'); });
+addEventListener('mouseup', (e) => { if ($('app').style.display === 'flex') release(MB[e.button] || 'left'); });
 stage.addEventListener('contextmenu', (e) => e.preventDefault());
-stage.addEventListener('wheel', (e) => { e.preventDefault(); send({ t: 'scroll', dy: -Math.sign(e.deltaY) * 2 }); }, { passive: false });
+stage.addEventListener('wheel', (e) => { e.preventDefault(); send({ t: 'scroll', dy: -Math.sign(e.deltaY) * Math.max(1, Math.round(Math.abs(e.deltaY) / 100)), dx: Math.sign(e.deltaX) }); }, { passive: false });
 
 // ---- Klavye ----
 const kbd = $('kbd');
-$('bKb').onclick = () => { kbd.focus(); };
-kbd.addEventListener('input', (e) => { if (e.inputType === 'deleteContentBackward') send({ t: 'key', k: 'Backspace' }); else if (e.data) { if (ctrl) { send({ t: 'key', k: e.data.toLowerCase(), mods: ['Control'] }); setCtrl(false); } else send({ t: 'text', s: e.data }); } kbd.value = ''; });
-kbd.addEventListener('keydown', (e) => { const sp = ['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete']; if (sp.includes(e.key)) { e.preventDefault(); send({ t: 'key', k: e.key }); } });
-
-// Masaüstü tarayıcıda fiziksel klavye
-addEventListener('keydown', (e) => {
-  if (document.getElementById('app').style.display !== 'flex' || e.target === kbd || e.isComposing) return;
+$('bKb').onclick = () => kbd.focus();
+kbd.addEventListener('input', (e) => {
+  if (e.inputType === 'deleteContentBackward') send({ t: 'key', k: 'Backspace' });
+  else if (e.data) { if (ctrl) { send({ t: 'key', k: e.data.toLowerCase(), mods: ['Control'] }); setCtrl(false); } else send({ t: 'text', s: e.data }); }
+  kbd.value = '';
+});
+kbd.addEventListener('keydown', (e) => {
+  if (['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete'].includes(e.key)) { e.preventDefault(); send({ t: 'key', k: e.key }); }
+});
+addEventListener('keydown', (e) => { // fiziksel klavye
+  if ($('app').style.display !== 'flex' || e.target === kbd || e.target.tagName === 'TEXTAREA' || e.isComposing) return;
   if (['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)) return;
   e.preventDefault();
   const mods = ['Control', 'Alt', 'Meta'].filter((k) => e.getModifierState(k));
@@ -193,17 +302,43 @@ addEventListener('keydown', (e) => {
   else if (e.key.length === 1) send({ t: 'text', s: e.key });
   else send({ t: 'key', k: e.key });
 });
-function setCtrl(v) { ctrl = v; $('bCtrl').classList.toggle('on', v); }
-function setRight(v) { rightNext = v; $('bRight').classList.toggle('on', v); }
-$('bCtrl').onclick = () => setCtrl(!ctrl);
-$('bRight').onclick = () => setRight(!rightNext);
-$('bEsc').onclick = () => send({ t: 'key', k: 'Escape' });
-$('bTab').onclick = () => send({ t: 'key', k: 'Tab' });
-$('bFit').onclick = fit;
-$('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; $('bMode').textContent = 'Mod: ' + (mode === 'trackpad' ? 'İz sürücü' : 'Doğrudan'); showCursor(); };
+
+// ---- Kısayol tuşları satırı ----
+const KEYROW = [['Win', 'Meta', []], ['Alt+Tab', 'Tab', ['Alt']], ['Ctrl+C', 'c', ['Control']], ['Ctrl+V', 'v', ['Control']], ['Ctrl+X', 'x', ['Control']],
+  ['Ctrl+A', 'a', ['Control']], ['Ctrl+Z', 'z', ['Control']], ['Esc', 'Escape', []], ['Tab', 'Tab', []], ['Alt+F4', 'F4', ['Alt']], ['Del', 'Delete', []], ['F5', 'F5', []],
+  ['Enter', 'Enter', []], ['◀', 'ArrowLeft', []], ['▲', 'ArrowUp', []], ['▼', 'ArrowDown', []], ['▶', 'ArrowRight', []]];
+for (const [label, k, mods] of KEYROW) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => send({ t: 'key', k, mods }); $('keys').appendChild(b); }
+$('bKeys').onclick = () => { const k = $('keys'); const on = k.style.display !== 'flex'; k.style.display = on ? 'flex' : 'none'; $('bKeys').classList.toggle('on', on); setTimeout(fit, 0); };
+
+function setCtrl(v) { ctrl = v; }
+$('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; $('bMode').textContent = 'Mod: ' + (mode === 'trackpad' ? 'İz sürücü' : 'Doğrudan'); };
+$('bDrag').onclick = () => { dragLock = !dragLock; $('bDrag').textContent = 'Sürükle: ' + (dragLock ? 'açık' : 'kapalı'); $('bDrag').classList.toggle('on', dragLock); };
 $('bMon').onclick = () => { if (mons.length < 2) return; const i = mons.findIndex((x) => x.id === curMon); send({ type: 'cfg', quality: QUAL[qi][1], scale: QUAL[qi][2], monitor: mons[(i + 1) % mons.length].id }); };
+$('bSens').onclick = () => { sensI = (sensI + 1) % SENS.length; store.set('yama_sens', String(sensI)); $('bSens').textContent = 'Hız: ' + SENS[sensI][0]; };
+$('bSens').textContent = 'Hız: ' + SENS[sensI][0];
 $('bQ').onclick = () => { qi = (qi + 1) % QUAL.length; $('bQ').textContent = 'Kalite: ' + QUAL[qi][0]; applyQ(); };
-$('bOut').onclick = () => { sessionStorage.removeItem('yama_tok'); ws && ws.close(4005); location.reload(); };
+$('bFit').onclick = fit;
+$('bOut').onclick = () => { store.del('yama_tok'); if (ws) { ws.onclose = null; ws.close(); } location.reload(); };
+
+// ---- Pano ----
+$('bClip').onclick = () => { $('clipbox').style.display = 'flex'; $('clipMsg').textContent = ''; };
+$('cClose').onclick = () => { $('clipbox').style.display = 'none'; };
+$('cSet').onclick = () => { $('clipMsg').textContent = 'Gönderiliyor…'; send({ t: 'clipset', s: $('clipTxt').value }); };
+$('cGet').onclick = () => { $('clipMsg').textContent = 'İsteniyor…'; send({ type: 'clip_get' }); };
+$('cType').onclick = () => { send({ t: 'text', s: $('clipTxt').value }); $('clipMsg').textContent = 'PC\'de yazıldı (imleç neredeyse oraya).'; };
+$('cCopy').onclick = () => { const t = $('clipTxt'); t.focus(); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} $('clipMsg').textContent = ok ? 'Telefona kopyalandı.' : 'Kopyalanamadı, metni elle seç.'; };
+
+// ---- Dosya gönder (telefon → PC, İndirilenler\Yama) ----
+$('bFile').onclick = () => $('fileIn').click();
+$('fileIn').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return; const st = $('status');
+  st.textContent = 'Yükleniyor: ' + f.name + '…';
+  try {
+    const r = await fetch('/upload', { method: 'POST', headers: { 'X-Yama-Token': TOKEN, 'X-Filename': encodeURIComponent(f.name) }, body: f });
+    const j = await r.json(); st.textContent = j.ok ? 'Gönderildi: ' + j.name : 'Hata: ' + j.msg;
+  } catch (err) { st.textContent = 'Yükleme hatası'; }
+  e.target.value = '';
+};
 </script>
 </body>
 </html>

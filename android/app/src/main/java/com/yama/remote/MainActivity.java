@@ -1,13 +1,17 @@
 package com.yama.remote;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -26,6 +30,8 @@ public class MainActivity extends Activity {
     private LinearLayout form;
     private EditText addr;
     private SharedPreferences prefs;
+    private ValueCallback<Uri[]> fileCb;
+    private static final int PICK = 1001;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -51,6 +57,23 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_LONG).show();
                     showForm();
                 }
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (fileCb != null) fileCb.onReceiveValue(null);
+                fileCb = cb;
+                Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                try {
+                    startActivityForResult(Intent.createChooser(i, "Dosya seç"), PICK);
+                } catch (Exception e) {
+                    fileCb = null;
+                    return false;
+                }
+                return true;
             }
         });
         web.setVisibility(View.GONE);
@@ -104,6 +127,18 @@ public class MainActivity extends Activity {
         web.loadUrl("about:blank");
         web.setVisibility(View.GONE);
         form.setVisibility(View.VISIBLE);
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req == PICK && fileCb != null) {
+            Uri[] r = null;
+            if (res == RESULT_OK && data != null && data.getData() != null) r = new Uri[]{data.getData()};
+            fileCb.onReceiveValue(r);
+            fileCb = null;
+        } else {
+            super.onActivityResult(req, res, data);
+        }
     }
 
     @Override

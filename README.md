@@ -1,4 +1,4 @@
-# Yama v2 – Özel Uzak Masaüstü
+# Yama – Özel Uzak Masaüstü
 
 Tek programlık, AnyDesk benzeri, sadece sana özel. Uzaktan kontrol edeceğin PC'de çalışır;
 telefon ya da başka bir PC tarayıcıdan bağlanır. Ayrı sunucu gerekmez.
@@ -31,3 +31,20 @@ Seçenekler: `--password PAROLA` (sabit parola, en az 8 karakter), `--port 8080`
 - Parolasız bağlanılamaz; 5 hatalı denemede IP 10 dk kilitlenir. Aynı anda tek bağlantı vardır.
 - Düz HTTP'de parola ağda açık gider. Sadece güvendiğin ağda ya da Tailscale içinde kullan.
 - Başkasının PC'sinde ancak o kişi programı kendisi başlatırsa çalışır; `--confirm` ile her bağlantıya izin sorar.
+
+
+## Yenilikler (v3)
+- **Fare:** parmak hızına göre hızlanan imleç (yavaşta hassas, hızlıda uzağa), kaybolmayan küçük hareketler,
+  ekran karesinden bağımsız hızlı imleç; yakınlaştırınca görünüm imleci takip eder.
+- **Hareketler:** dokun = sol tık, çift dokun = çift tık, **dokun + basılı tut + sürükle = sürükle-bırak**,
+  basılı tut = sağ tık, iki parmak dokun = sağ tık, üç parmak dokun = orta tık,
+  iki parmak sürükle = kaydır (dikey/yatay), iki parmak aç/kapa = yakınlaştır.
+  "Sürükle" düğmesi: açıkken tek parmakla sürüklemek sol tuşu basılı tutar. "Hız" düğmesi imleç hızını ayarlar.
+- **Tuşlar:** Win, Alt+Tab, Ctrl+C/V/X/A/Z, Alt+F4, Del, F5, oklar...
+- **Pano:** telefondan PC'ye metin koy / PC panosunu getir / PC'de yaz.
+- **Dosya gönder:** telefondan PC'ye (PC'de `İndirilenler\Yama`). En fazla 500 MB.
+- **Çift ekran:** "Ekran" düğmesiyle ekranlar arası geçiş.
+- **Kalıcı parola:** ilk açılışta üretilir, `~/.yama/config.json` içinde saklanır (`--new-password` ile yenilenir).
+- **Otomatik başlatma:** `otomatik_baslat_kur.bat`'ı yönetici olarak çalıştır; Windows açılınca Yama yönetici
+  yetkisiyle kendiliğinden başlar. Kaldırmak için `otomatik_baslat_kaldir.bat`.
+- Ekran değişmiyorsa kare gönderilmez (daha az veri).
