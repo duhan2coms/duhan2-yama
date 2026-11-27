@@ -1,4 +1,5 @@
-websockets>=12
+aiohttp>=3.9
 mss>=9
 Pillow>=10
 pynput>=1.7
+qrcode>=7

@@ -30,7 +30,6 @@
 <body>
 <div id="login"><div class="card">
   <h1>🖥️ Yama</h1>
-  <input id="room" placeholder="Oda adı" value="yama" autocapitalize="off">
   <input id="token" type="password" placeholder="Parola">
   <button id="connect">Bağlan</button>
   <div id="msg"></div>
@@ -59,15 +58,14 @@ let ws, view = { x: 0, y: 0, s: 1 }, mode = 'trackpad', ctrl = false, rightNext 
 let ptr = { x: 0.5, y: 0.5 }; // imlecin ekran üzerindeki normalize konumu
 const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]]; let qi = 1;
 const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
-$('room').value = localStorage.getItem('yama_room') || 'yama';
 
 function connect(auto) {
-  const room = $('room').value.trim(), token = $('token').value;
-  if (!room || !token) return;
+  const token = $('token').value;
+  if (!token) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/`);
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.binaryType = 'blob';
-  ws.onopen = () => send({ type: 'auth', role: 'viewer', room, token });
+  ws.onopen = () => send({ type: 'auth', token });
   ws.onmessage = async (e) => {
     if (typeof e.data !== 'string') {
       const bmp = await createImageBitmap(e.data);
@@ -76,7 +74,7 @@ function connect(auto) {
     }
     const m = JSON.parse(e.data);
     if (m.type === 'ready') {
-      localStorage.setItem('yama_room', room); sessionStorage.setItem('yama_tok', token);
+      sessionStorage.setItem('yama_tok', token);
       $('login').style.display = 'none'; $('app').style.display = 'flex';
       $('status').textContent = m.peer ? 'PC bağlı' : 'PC bekleniyor…'; applyQ();
     } else if (m.type === 'peer' && m.role === 'host') {

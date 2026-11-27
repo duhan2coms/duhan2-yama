@@ -1,45 +1,33 @@
-# Yama – Özel Uzak Masaüstü (PC ↔ Telefon)
+# Yama v2 – Özel Uzak Masaüstü
 
-AnyDesk benzeri, sadece sana özel. Üç parça:
+Tek programlık, AnyDesk benzeri, sadece sana özel. Uzaktan kontrol edeceğin PC'de çalışır;
+telefon ya da başka bir PC tarayıcıdan bağlanır. Ayrı sunucu gerekmez.
 
-| Parça | Nerede çalışır | Görev |
-|---|---|---|
-| `server/` | Bir sunucu (VPS) veya evdeki PC | Röle + telefon sayfasını sunar |
-| `host/host.py` | Kontrol edilecek PC | Ekranı yakalar, fare/klavyeyi uygular |
-| `viewer/index.html` | Telefon tarayıcısı | Ekranı gösterir, dokunmatik kontrol |
+## Kurulum (Windows)
+1. Python kur (python.org, kurarken **Add Python to PATH** işaretli olsun).
+2. Zip'i aç, `baslat.bat`'a çift tıkla. İlk seferde gereken paketleri kurar.
+3. Ekranda **adres** ve **parola** çıkar (QR kod da var).
+4. Telefonda ya da diğer PC'nin tarayıcısında o adresi aç, parolayı gir.
 
-## Kurulum
-1. **Sunucu** (Node 18+):
-   ```
-   cd server && npm install
-   YAMA_TOKEN="en-az-12-karakterlik-parola" PORT=8080 npm start
-   ```
-2. **PC**:
-   ```
-   pip install -r host/requirements.txt
-   python host/host.py --server ws://SUNUCU:8080 --token "parola"
-   ```
-   (Windows/macOS için ek ayar gerekmez; macOS'ta Erişilebilirlik + Ekran Kaydı izni ver.)
-3. **Telefon**: tarayıcıda `http://SUNUCU:8080` aç, oda adı (`yama`) ve parolayı gir.
+Elle başlatmak: `python -m pip install -r requirements.txt` sonra `python yama.py`.
+
+Seçenekler: `--password PAROLA` (sabit parola, en az 8 karakter), `--port 8080`,
+`--confirm` (her bağlantıda PC'de onay sorar), `--view-only` (sadece izle),
+`--monitor 2` (ikinci ekran), `--fps`, `--quality`, `--scale`.
+
+## Nasıl bağlanırım?
+- **Aynı Wi-Fi/ağ:** ekranda yazan `http://192.168.x.x:8080` adresi.
+- **Başka ağdan (internet):** PC'ye doğrudan port açma. Güvenli yol: PC'ye ve telefona/diğer PC'ye
+  **Tailscale** kur (ücretsiz), adres olarak PC'nin Tailscale IP'sini kullan. Alternatif: Cloudflare Tunnel (HTTPS verir).
+- Windows güvenlik duvarı ilk çalıştırmada sorarsa **izin ver**.
+
+## Kontroller
+- **Telefon:** tek parmak sürükle = imleç, dokun = sol tık, uzun bas+sürükle = sürükle-bırak,
+  iki parmak dokun = sağ tık, iki parmak dikey = kaydır, iki parmak aç/kapa = yakınlaştır.
+  Alt çubukta klavye, Ctrl, Esc, Tab, kalite, mod.
+- **PC tarayıcısı:** fare, tekerlek ve fiziksel klavye (Ctrl+C gibi kısayollar dahil) doğrudan çalışır.
 
 ## Güvenlik
-- Parola olmadan bağlanılamaz; 5 hatalı denemede IP 10 dk kilitlenir.
-- Internet üzerinden kullanacaksan **mutlaka HTTPS/WSS** kullan (Caddy/nginx ters vekil + Let's Encrypt, veya Tailscale/WireGuard ile sunucuyu hiç açmadan). Düz `ws://` yalnızca ev ağında/Tailscale içinde kullanılmalı.
-- `--view-only` ile sadece izleme modu.
-
-## Telefon kontrolleri
-- Tek parmak sürükle: imleç (iz sürücü modu) · dokun: sol tık · uzun bas+sürükle: sürükle-bırak
-- İki parmak dokun: sağ tık · iki parmak dikey: kaydır · iki parmak açma/kapama: yakınlaştır
-- Alt çubuk: klavye, Ctrl, Esc, Tab, kalite, mod (iz sürücü/doğrudan)
-
-## Notlar
-Görüntü JPEG kareleri olarak WebSocket'ten akar (basit ve her ağda çalışır). İleride gecikmeyi azaltmak için WebRTC'ye geçilebilir.
-
-## Başka birinin PC'sine bağlanmak (ör. Musa)
-Musa'nın PC'sinde `host.py`'yi **Musa'nın kendisi** bilerek başlatmalı (gizli çalışmaz; terminalde görünür). Önerilen:
-```
-python host/host.py --server wss://SUNUCU --token "parola" --room musa --confirm
-```
-- `--room musa`: Musa'nın PC'si ayrı odada; kendi PC'n `yama` odasında kalır.
-- `--confirm`: her bağlantıda Musa'ya "izin verilsin mi?" diye sorar; onaylamadan ekran gitmez.
-- Sen telefondan veya PC tarayıcısından sunucu adresini açıp oda olarak `musa` yazarsın. PC tarayıcısında fiziksel klavye ve fare de çalışır.
+- Parolasız bağlanılamaz; 5 hatalı denemede IP 10 dk kilitlenir. Aynı anda tek bağlantı vardır.
+- Düz HTTP'de parola ağda açık gider. Sadece güvendiğin ağda ya da Tailscale içinde kullan.
+- Başkasının PC'sinde ancak o kişi programı kendisi başlatırsa çalışır; `--confirm` ile her bağlantıya izin sorar.
