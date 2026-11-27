@@ -87,7 +87,7 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} },
                 del(k) { try { localStorage.removeItem(k); } catch {} } };
 
-let ws, TOKEN = '', view = { x: 0, y: 0, s: 1 }, mode = store.get('yama_mode2') || 'trackpad', dragLock = false, ctrl = false;
+let ws, TOKEN = '', view = { x: 0, y: 0, s: 1 }, mode = store.get('yama_mode3') || 'direct', dragLock = false, ctrl = false;
 let ptr = { x: 0.5, y: 0.5 };            // PC'deki gerçek imleç (0..1), sunucudan gelir
 let mons = [], curMon = 1, qi = 1, sensI = 1, G = null, lastTap = { t: 0, x: 0, y: 0 };
 const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]];
@@ -215,6 +215,8 @@ function gain(v) { // v: parmak hızı (px/ms)
   return g * SENS[sensI][1];
 }
 
+// karma modda tıklamadan önce imleci parmağın altına götür (doğrudan modda zaten orada)
+function jumpTo(x, y) { if (mode === 'hybrid') { const n = toNorm(x, y); ptr = n; pend.abs = n; flushNow(); showCursor(); } else if (mode === 'direct') flushNow(); }
 // ---- Tıklama yardımcıları ----
 function doClick(b, n) { sendNow({ t: 'click', b, n: n || 1 }); ripple(b === 'right' ? 'r' : b === 'middle' ? 'm' : ''); navigator.vibrate?.(8); }
 const press = (b) => sendNow({ t: 'down', b });
@@ -231,10 +233,10 @@ stage.addEventListener('touchstart', (e) => {
   if (t.length === 1) {
     G = { k: 'one', sx: t[0].clientX, sy: t[0].clientY, lx: t[0].clientX, ly: t[0].clientY, lt: now, t0: Date.now(), moved: false, adx: 0, ady: 0, v: 0, drag: false, fired: false };
     if (mode === 'direct') { const n = toNorm(t[0].clientX, t[0].clientY); ptr = n; pend.abs = n; flushNow(); showCursor(); }
-    if (dragLock || (mode === 'trackpad' && Date.now() - lastTap.t < 320 && Math.hypot(lastTap.x - t[0].clientX, lastTap.y - t[0].clientY) < 40)) {
+    if (dragLock || (mode !== 'direct' && Date.now() - lastTap.t < 320 && Math.hypot(lastTap.x - t[0].clientX, lastTap.y - t[0].clientY) < 40)) {
       G.drag = true; lastTap.t = 0; press('left'); navigator.vibrate?.(15);
     } else {
-      G.lp = setTimeout(() => { if (G && G.k === 'one' && !G.moved) { G.fired = true; navigator.vibrate?.(30); doClick('right'); } }, 550);
+      G.lp = setTimeout(() => { if (G && G.k === 'one' && !G.moved) { G.fired = true; navigator.vibrate?.(30); jumpTo(G.sx, G.sy); doClick('right'); } }, 550);
     }
   } else if (t.length === 2) {
     G = { k: 'two', d0: dist(t[0], t[1]), cx: (t[0].clientX + t[1].clientX) / 2, cy: (t[0].clientY + t[1].clientY) / 2, t0: Date.now(), moved: false, zoom: false, accX: 0, accY: 0, lt: now };
@@ -286,7 +288,7 @@ stage.addEventListener('touchend', (e) => {
   if (G.k === 'one') {
     if (G.drag) release('left');
     else if (!G.fired && !G.moved && dur < 300) {
-      if (mode === 'direct') flushNow();
+      jumpTo(G.sx, G.sy);
       doClick('left'); lastTap = { t: Date.now(), x: G.sx, y: G.sy };
     }
   } else if (G.k === 'two' && !G.moved && !G.zoom && dur < 350) doClick('right');
@@ -333,8 +335,12 @@ for (const [label, k, mods] of KEYROW) { const b = document.createElement('butto
 $('bKeys').onclick = () => { const k = $('keys'); const on = k.style.display !== 'flex'; k.style.display = on ? 'flex' : 'none'; $('bKeys').classList.toggle('on', on); setTimeout(fit, 0); };
 
 function setCtrl(v) { ctrl = v; }
-function modeLabel() { $('bMode').textContent = 'Mod: ' + (mode === 'trackpad' ? 'İz sürücü' : 'Doğrudan'); }
-$('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; store.set('yama_mode2', mode); modeLabel(); flash(mode === 'direct' ? 'Doğrudan: dokunduğun yere tıklar' : 'İz sürücü: imleç parmakla kayar, dokununca imlecin olduğu yere tıklar', 3500); };
+const MODES = { direct: ['Doğrudan', 'Doğrudan: parmağın nerede, imleç orada; dokun = orada tık'],
+                trackpad: ['İz sürücü', 'İz sürücü: imleç parmakla kayar; dokun = imlecin olduğu yere tık'],
+                hybrid: ['Karma', 'Karma: sürükleyince imleç kayar; dokun = dokunduğun yere tık'] };
+function modeLabel() { $('bMode').textContent = 'Mod: ' + MODES[mode][0]; }
+$('bMode').onclick = () => { const order = ['direct', 'trackpad', 'hybrid']; mode = order[(order.indexOf(mode) + 1) % 3]; store.set('yama_mode3', mode); modeLabel(); flash(MODES[mode][1], 4500); };
+if (!MODES[mode]) mode = 'direct';
 modeLabel();
 $('bDrag').onclick = () => { dragLock = !dragLock; $('bDrag').textContent = 'Sürükle: ' + (dragLock ? 'açık' : 'kapalı'); $('bDrag').classList.toggle('on', dragLock); };
 $('bMon').onclick = () => { if (mons.length < 2) return; const i = mons.findIndex((x) => x.id === curMon); send({ type: 'cfg', quality: QUAL[qi][1], scale: QUAL[qi][2], monitor: mons[(i + 1) % mons.length].id }); };

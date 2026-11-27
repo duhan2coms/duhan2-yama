@@ -55,3 +55,9 @@ Seçenekler: `--password PAROLA` (sabit parola, en az 8 karakter), `--port 8080`
 - Windows'ta fare/klavye `SendInput` ile **tarama koduyla** ve kısa basılı tutma süresiyle gönderilir (oyunların okuyabilmesi için).
 - Oyunu **pencere** ya da **kenarlıksız pencere** modunda aç. Tam ekran (exclusive) modda ekran görüntüsü siyah gelebilir.
 - Çalışmazsa `yama.py` penceresinde "SendInput başarısız" yazısı var mı bak ve bana yaz.
+
+## Fare modları (alt çubukta "Mod")
+- **Doğrudan** (varsayılan): parmağın değdiği yerde imleç, dokun = orada tık.
+- **İz sürücü:** imleç parmakla göreli kayar, dokun = imlecin olduğu yere tık (dokunduğun yere DEĞİL).
+- **Karma:** sürükleyince imleç göreli ve hassas kayar, dokun = dokunduğun yere tık.
+Seçim hatırlanır. Her tıklamadan sonra telefonun üstünde tıklamanın nereye gittiği yazar.
