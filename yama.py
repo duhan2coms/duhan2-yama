@@ -676,7 +676,7 @@ def main():
             pass
     url = f"http://{lan_ip()}:{a.port}"
     print("=" * 50)
-    print(" YAMA v3.3 çalışıyor   girdi: " + ("SendInput (tarama kodu)" if WIN_INPUT else "pynput"))
+    print(" YAMA v3.4 çalışıyor   girdi: " + ("SendInput (tarama kodu)" if WIN_INPUT else "pynput"))
     print(f" Aç      : {url}")
     print(f" Parola  : {a.password}" + note)
     print(" DPI modu: " + DPI_MODE + "   Ekranlar: " + " | ".join(
