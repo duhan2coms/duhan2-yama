@@ -48,3 +48,10 @@ Seçenekler: `--password PAROLA` (sabit parola, en az 8 karakter), `--port 8080`
 - **Otomatik başlatma:** `otomatik_baslat_kur.bat`'ı yönetici olarak çalıştır; Windows açılınca Yama yönetici
   yetkisiyle kendiliğinden başlar. Kaldırmak için `otomatik_baslat_kaldir.bat`.
 - Ekran değişmiyorsa kare gönderilmez (daha az veri).
+
+## Oyunlarda (Metin2 vb.) kullanım
+- **Yama'yı yönetici olarak çalıştır** (`baslat.bat` > sağ tık > Yönetici olarak çalıştır). Oyun yönetici olarak
+  açılmışsa Yama da yönetici olmalı, yoksa Windows girdiyi engeller.
+- Windows'ta fare/klavye `SendInput` ile **tarama koduyla** ve kısa basılı tutma süresiyle gönderilir (oyunların okuyabilmesi için).
+- Oyunu **pencere** ya da **kenarlıksız pencere** modunda aç. Tam ekran (exclusive) modda ekran görüntüsü siyah gelebilir.
+- Çalışmazsa `yama.py` penceresinde "SendInput başarısız" yazısı var mı bak ve bana yaz.

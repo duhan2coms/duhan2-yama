@@ -32,6 +32,7 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private ValueCallback<Uri[]> fileCb;
     private static final int PICK = 1001;
+    private static final String DEFAULT_ADDR = "100.121.10.110:8080";
 
     @Override
     protected void onCreate(Bundle state) {
@@ -97,7 +98,7 @@ public class MainActivity extends Activity {
         addr.setHintTextColor(Color.GRAY);
         addr.setTextColor(Color.WHITE);
         addr.setSingleLine(true);
-        addr.setText(prefs.getString("addr", ""));
+        addr.setText(prefs.getString("addr", DEFAULT_ADDR));
         form.addView(addr, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 

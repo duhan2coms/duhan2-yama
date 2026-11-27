@@ -34,6 +34,149 @@ KEYS = {
 for _i in range(1, 13):
     KEYS[f"F{_i}"] = getattr(Key, f"f{_i}")
 
+
+# ---------------------------------------------------------------------------
+# Windows girdi katmanı: SendInput + tarama kodu (scancode) + basılı tutma süresi.
+# Oyunlar (ör. Metin2) pynput'un sanal tuş/anlık tıklamasını görmez; bu katman onları çözer.
+# ---------------------------------------------------------------------------
+import ctypes
+
+_ULONG_PTR = ctypes.c_size_t
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [("dx", ctypes.c_int32), ("dy", ctypes.c_int32), ("mouseData", ctypes.c_uint32),
+                ("dwFlags", ctypes.c_uint32), ("time", ctypes.c_uint32), ("dwExtraInfo", _ULONG_PTR)]
+
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [("wVk", ctypes.c_uint16), ("wScan", ctypes.c_uint16), ("dwFlags", ctypes.c_uint32),
+                ("time", ctypes.c_uint32), ("dwExtraInfo", _ULONG_PTR)]
+
+
+class _HARDWAREINPUT(ctypes.Structure):
+    _fields_ = [("uMsg", ctypes.c_uint32), ("wParamL", ctypes.c_uint16), ("wParamH", ctypes.c_uint16)]
+
+
+class _INPUTUNION(ctypes.Union):
+    _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT), ("hi", _HARDWAREINPUT)]
+
+
+class _INPUT(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_uint32), ("u", _INPUTUNION)]
+
+
+_MOVE, _LDOWN, _LUP, _RDOWN, _RUP, _MDOWN, _MUP = 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40
+_WHEEL, _HWHEEL, _VDESK, _ABS = 0x800, 0x1000, 0x4000, 0x8000
+_KEYUP, _EXT, _SCAN, _UNI = 0x2, 0x1, 0x8, 0x4
+_MBTN = {"left": (_LDOWN, _LUP), "right": (_RDOWN, _RUP), "middle": (_MDOWN, _MUP)}
+# VK kodları
+_VK = {"Enter": 0x0D, "Backspace": 0x08, "Tab": 0x09, "Escape": 0x1B, "ArrowLeft": 0x25, "ArrowUp": 0x26,
+       "ArrowRight": 0x27, "ArrowDown": 0x28, "Delete": 0x2E, "Home": 0x24, "End": 0x23, "PageUp": 0x21,
+       "PageDown": 0x22, " ": 0x20, "Control": 0xA2, "Alt": 0xA4, "Shift": 0xA0, "Meta": 0x5B}
+for _n in range(1, 13):
+    _VK[f"F{_n}"] = 0x70 + _n - 1
+_EXTENDED = {0x25, 0x26, 0x27, 0x28, 0x2E, 0x24, 0x23, 0x21, 0x22, 0x2D, 0x5B, 0x5C, 0xA3, 0xA5}
+HOLD = 0.04  # tuş/fare basılı tutma süresi (sn): oyunların kare kare okuyabilmesi için
+
+_user32 = None  # test için değiştirilebilir
+
+
+def _u32():
+    global _user32
+    if _user32 is None:
+        _user32 = ctypes.windll.user32
+    return _user32
+
+
+def _send(*inputs):
+    arr = (_INPUT * len(inputs))(*inputs)
+    n = _u32().SendInput(len(inputs), arr, ctypes.sizeof(_INPUT))
+    if n != len(inputs):
+        raise OSError("SendInput başarısız (yönetici pencere? UIPI)")
+
+
+def _mi(flags, dx=0, dy=0, data=0):
+    i = _INPUT(); i.type = 0
+    i.u.mi = _MOUSEINPUT(dx, dy, data & 0xFFFFFFFF, flags, 0, 0)
+    return i
+
+
+def _ki(vk, up=False):
+    scan = _u32().MapVirtualKeyW(vk, 0)
+    flags = _SCAN | (_EXT if vk in _EXTENDED else 0) | (_KEYUP if up else 0)
+    i = _INPUT(); i.type = 1
+    i.u.ki = _KEYBDINPUT(0, scan, flags, 0, 0)
+    return i
+
+
+def w_move_abs(px, py):
+    u = _u32()
+    vx, vy, vw, vh = u.GetSystemMetrics(76), u.GetSystemMetrics(77), u.GetSystemMetrics(78), u.GetSystemMetrics(79)
+    nx = int((px - vx + 0.5) * 65536 / max(1, vw))   # piksel merkezine
+    ny = int((py - vy + 0.5) * 65536 / max(1, vh))
+    _send(_mi(_MOVE | _ABS | _VDESK, nx, ny))
+
+
+def w_button(b, down):
+    d, u_ = _MBTN.get(b, _MBTN["left"])
+    _send(_mi(d if down else u_))
+
+
+def w_click(b, n=1):
+    for k in range(max(1, min(n, 3))):
+        w_button(b, True); time.sleep(HOLD); w_button(b, False)
+        if k < n - 1:
+            time.sleep(0.05)
+
+
+def w_scroll(dx, dy):
+    if dy:
+        _send(_mi(_WHEEL, data=int(dy) * 120))
+    if dx:
+        _send(_mi(_HWHEEL, data=int(dx) * 120))
+
+
+def _vk_of(k):
+    if k in _VK:
+        return _VK[k]
+    if isinstance(k, str) and len(k) == 1:
+        r = _u32().VkKeyScanW(ord(k))
+        if r != -1 and r != 0xFFFF:
+            return r & 0xFF
+    return None
+
+
+def w_key(k, mods):
+    vk = _vk_of(k)
+    if vk is None:
+        return False
+    mvks = [_VK[x] for x in mods if x in _VK]
+    for m in mvks: _send(_ki(m))
+    _send(_ki(vk)); time.sleep(HOLD); _send(_ki(vk, True))
+    for m in reversed(mvks): _send(_ki(m, True))
+    return True
+
+
+def w_text(txt):
+    """Harfleri tarama koduyla yazar; klavye düzeninde olmayan karakterleri Unicode olarak gönderir."""
+    for ch in txt:
+        r = _u32().VkKeyScanW(ord(ch))
+        if r in (-1, 0xFFFF):
+            i = _INPUT(); i.type = 1; i.u.ki = _KEYBDINPUT(0, ord(ch), _UNI, 0, 0)
+            j = _INPUT(); j.type = 1; j.u.ki = _KEYBDINPUT(0, ord(ch), _UNI | _KEYUP, 0, 0)
+            _send(i, j)
+            continue
+        vk, st = r & 0xFF, (r >> 8) & 0xFF
+        mods = ([0xA0] if st & 1 else []) + ([0xA2] if st & 2 else []) + ([0xA4] if st & 4 else [])
+        for m in mods: _send(_ki(m))
+        _send(_ki(vk)); time.sleep(0.02); _send(_ki(vk, True))
+        for m in reversed(mods): _send(_ki(m, True))
+        time.sleep(0.005)
+
+
+WIN_INPUT = sys.platform == "win32"
+
 # İki ayrı iş parçacığı: ekran yakalama fareyi asla geciktirmesin.
 grab_worker = ThreadPoolExecutor(max_workers=1)
 input_worker = ThreadPoolExecutor(max_workers=1)
@@ -79,7 +222,38 @@ def cursor_norm(idx):
 def clamp_set(mon, x, y):
     x = min(mon["left"] + mon["width"] - 1, max(mon["left"], x))
     y = min(mon["top"] + mon["height"] - 1, max(mon["top"], y))
-    mouse.position = (int(round(x)), int(round(y)))
+    px, py = int(round(x)), int(round(y))
+    global WIN_INPUT
+    if WIN_INPUT:
+        try:
+            w_move_abs(px, py); return
+        except Exception as e:
+            print("SendInput başarısız, pynput'a dönülüyor:", e); WIN_INPUT = False
+    mouse.position = (px, py)
+
+
+def _win_apply(m):
+    """Windows'ta girdiyi SendInput ile uygular. Başarılıysa True, yapamazsa False (pynput'a düşülür)."""
+    global WIN_INPUT
+    t = m.get("t")
+    try:
+        if t == "down":
+            w_button(m.get("b"), True)
+        elif t == "up":
+            w_button(m.get("b"), False)
+        elif t == "click":
+            w_click(m.get("b"), int(m.get("n", 1)))
+        elif t == "scroll":
+            w_scroll(int(m.get("dx", 0)), int(m.get("dy", 0)))
+        elif t == "text":
+            w_text(str(m.get("s", ""))[:5000])
+        elif t == "key":
+            return w_key(m.get("k"), m.get("mods", []))
+        return True
+    except Exception as e:
+        print("SendInput başarısız, pynput'a dönülüyor:", e)
+        WIN_INPUT = False
+        return False
 
 
 def apply_input(idx, m):
@@ -97,6 +271,8 @@ def apply_input(idx, m):
         if ix or iy:
             x, y = mouse.position
             clamp_set(mon, x + ix, y + iy)
+    elif t in ("down", "up", "click", "scroll", "text", "key") and WIN_INPUT and _win_apply(m):
+        return
     elif t == "down":
         mouse.press(BTN.get(m.get("b"), Button.left))
     elif t == "up":

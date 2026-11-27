@@ -318,7 +318,11 @@ $('bSens').onclick = () => { sensI = (sensI + 1) % SENS.length; store.set('yama_
 $('bSens').textContent = 'Hız: ' + SENS[sensI][0];
 $('bQ').onclick = () => { qi = (qi + 1) % QUAL.length; $('bQ').textContent = 'Kalite: ' + QUAL[qi][0]; applyQ(); };
 $('bFit').onclick = fit;
-$('bOut').onclick = () => { store.del('yama_tok'); if (ws) { ws.onclose = null; ws.close(); } location.reload(); };
+$('bOut').onclick = () => { // çıkış: bağlantıyı kapat, kayıtlı parolayı SİLME, giriş ekranına dön
+  if (ws) { ws.onclose = null; ws.close(); }
+  $('app').style.display = 'none'; $('login').style.display = 'flex';
+  $('token').value = store.get('yama_tok') || $('token').value; $('msg').textContent = 'Çıkış yapıldı.';
+};
 
 // ---- Pano ----
 $('bClip').onclick = () => { $('clipbox').style.display = 'flex'; $('clipMsg').textContent = ''; };
