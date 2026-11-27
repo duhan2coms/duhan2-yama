@@ -481,14 +481,20 @@ async def ws_handler(request):
     inflight = {"n": 0}
     fstate = {}
 
+    sent_at = {"t": 0.0}
+
     async def stream():
         interval = 1 / a.fps
         while not ws.closed:
             t0 = time.time()
+            if t0 - sent_at["t"] > 2.0:          # ekran sabit olsa da en geç 2 sn'de bir kare (kaçan kare kurtarılır)
+                fstate.clear()
+                inflight["n"] = 0
             if inflight["n"] < 2:
                 data = await loop.run_in_executor(grab_worker, grab, cfg["monitor"], cfg["scale"], cfg["quality"], fstate)
                 if data is not None:
                     inflight["n"] += 1
+                    sent_at["t"] = time.time()
                     await ws.send_bytes(data)
             await asyncio.sleep(max(0.005, interval - (time.time() - t0)))
 
@@ -514,6 +520,8 @@ async def ws_handler(request):
             t = m.get("type")
             if t == "ack":
                 inflight["n"] = max(0, inflight["n"] - 1)
+            elif t == "refresh":
+                fstate.clear(); sent_at["t"] = 0.0
             elif t == "clip_get":
                 def _paste():
                     import pyperclip

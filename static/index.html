@@ -87,7 +87,7 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
                 set(k, v) { try { localStorage.setItem(k, v); } catch {} },
                 del(k) { try { localStorage.removeItem(k); } catch {} } };
 
-let ws, TOKEN = '', view = { x: 0, y: 0, s: 1 }, mode = store.get('yama_mode') || 'direct', dragLock = false, ctrl = false;
+let ws, TOKEN = '', view = { x: 0, y: 0, s: 1 }, mode = store.get('yama_mode2') || 'trackpad', dragLock = false, ctrl = false;
 let ptr = { x: 0.5, y: 0.5 };            // PC'deki gerçek imleç (0..1), sunucudan gelir
 let mons = [], curMon = 1, qi = 1, sensI = 1, G = null, lastTap = { t: 0, x: 0, y: 0 };
 const QUAL = [['Düşük', 35, 0.45], ['Orta', 55, 0.6], ['Yüksek', 75, 0.85]];
@@ -105,12 +105,25 @@ function flushNow() {
 function queueMove() { if (!raf) raf = requestAnimationFrame(flushNow); }
 function sendNow(o) { flushNow(); send(o); }
 
+let lastFrame = 0, firstFrame = true, wd = null;
+function startWatch() { // kare gelmezse yenile, hâlâ gelmezse bağlantıyı yeniden kur
+  clearInterval(wd); lastFrame = Date.now();
+  wd = setInterval(() => {
+    if ($('app').style.display !== 'flex' || !ws || ws.readyState !== 1) return;
+    const idle = Date.now() - lastFrame;
+    if (idle > 5000 && idle <= 12000) { send({ type: 'refresh' }); }
+    else if (idle > 12000) { lastFrame = Date.now(); try { ws.close(); } catch {} }
+  }, 2000);
+}
+document.addEventListener('visibilitychange', () => { // uygulama arka plandan dönünce bağlantıyı tazele
+  if (!document.hidden && $('app').style.display === 'flex') { if (!ws || ws.readyState > 1) connect(); else send({ type: 'refresh' }); }
+});
 let stT;
 function flash(msg, ms) { const st = $('status'); st.textContent = msg; clearTimeout(stT); stT = setTimeout(() => { st.textContent = 'PC bağlı'; }, ms || 3000); }
 // ---- Bağlantı ----
 function connect() {
   TOKEN = $('token').value; if (!TOKEN) return;
-  $('msg').textContent = '';
+  $('msg').textContent = 'Bağlanıyor…';
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/ws`);
   ws.binaryType = 'blob';
@@ -119,13 +132,14 @@ function connect() {
     if (typeof e.data !== 'string') {
       const bmp = await createImageBitmap(e.data);
       if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; fit(); }
-      ctx.drawImage(bmp, 0, 0); bmp.close(); send({ type: 'ack' }); return;
+      ctx.drawImage(bmp, 0, 0); bmp.close(); send({ type: 'ack' });
+      lastFrame = Date.now(); if (firstFrame) { firstFrame = false; fit(); } return;
     }
     const m = JSON.parse(e.data);
     if (m.type === 'ready') {
       if ($('remember').checked) store.set('yama_tok', TOKEN); else store.del('yama_tok');
-      $('login').style.display = 'none'; $('app').style.display = 'flex';
-      $('status').textContent = 'PC bağlı'; applyQ();
+      $('login').style.display = 'none'; $('app').style.display = 'flex'; $('msg').textContent = '';
+      $('status').textContent = 'PC bağlı'; applyQ(); firstFrame = true; startWatch();
     } else if (m.type === 'monitors') {
       mons = m.list; curMon = m.current;
       const mm = mons.find((x) => x.id === curMon); $('bMon').textContent = mm ? mm.name : 'Ekran';
@@ -320,7 +334,7 @@ $('bKeys').onclick = () => { const k = $('keys'); const on = k.style.display !==
 
 function setCtrl(v) { ctrl = v; }
 function modeLabel() { $('bMode').textContent = 'Mod: ' + (mode === 'trackpad' ? 'İz sürücü' : 'Doğrudan'); }
-$('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; store.set('yama_mode', mode); modeLabel(); flash(mode === 'direct' ? 'Doğrudan: dokunduğun yere tıklar' : 'İz sürücü: imleç parmakla kayar, dokununca imlecin olduğu yere tıklar', 3500); };
+$('bMode').onclick = () => { mode = mode === 'trackpad' ? 'direct' : 'trackpad'; store.set('yama_mode2', mode); modeLabel(); flash(mode === 'direct' ? 'Doğrudan: dokunduğun yere tıklar' : 'İz sürücü: imleç parmakla kayar, dokununca imlecin olduğu yere tıklar', 3500); };
 modeLabel();
 $('bDrag').onclick = () => { dragLock = !dragLock; $('bDrag').textContent = 'Sürükle: ' + (dragLock ? 'açık' : 'kapalı'); $('bDrag').classList.toggle('on', dragLock); };
 $('bMon').onclick = () => { if (mons.length < 2) return; const i = mons.findIndex((x) => x.id === curMon); send({ type: 'cfg', quality: QUAL[qi][1], scale: QUAL[qi][2], monitor: mons[(i + 1) % mons.length].id }); };
