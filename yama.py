@@ -85,13 +85,18 @@ _user32 = None  # test için değiştirilebilir
 def _u32():
     global _user32
     if _user32 is None:
-        _user32 = ctypes.windll.user32
+        u = ctypes.windll.user32
+        u.VkKeyScanW.restype = ctypes.c_int16
+        u.SendInput.argtypes = (ctypes.c_uint, ctypes.c_void_p, ctypes.c_int)
+        u.SendInput.restype = ctypes.c_uint
+        u.GetForegroundWindow.restype = ctypes.c_void_p
+        _user32 = u
     return _user32
 
 
 def _send(*inputs):
     arr = (_INPUT * len(inputs))(*inputs)
-    n = _u32().SendInput(len(inputs), arr, ctypes.sizeof(_INPUT))
+    n = _u32().SendInput(len(inputs), ctypes.addressof(arr), ctypes.sizeof(_INPUT))
     if n != len(inputs):
         raise OSError("SendInput başarısız (yönetici pencere? UIPI)")
 
@@ -177,6 +182,86 @@ def w_text(txt):
 
 WIN_INPUT = sys.platform == "win32"
 
+
+DEBUG = False
+_warned = set()
+
+
+def _elevated_pid(pid):
+    """True = yönetici yetkili, False = normal, None = okunamadı (genelde erişim reddi = yetkili)."""
+    k32, adv = ctypes.windll.kernel32, ctypes.windll.advapi32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    adv.OpenProcessToken.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+    adv.GetTokenInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(ctypes.c_uint32)]
+    h = k32.OpenProcess(0x1000, False, pid)
+    if not h:
+        return None
+    tok = ctypes.c_void_p()
+    try:
+        if not adv.OpenProcessToken(h, 0x8, ctypes.byref(tok)):
+            return None
+        el, sz = ctypes.c_uint32(), ctypes.c_uint32()
+        if adv.GetTokenInformation(tok, 20, ctypes.byref(el), ctypes.sizeof(el), ctypes.byref(sz)):
+            return bool(el.value)
+        return None
+    finally:
+        if tok.value:
+            k32.CloseHandle(tok)
+        k32.CloseHandle(h)
+
+
+def fg_info():
+    """(başlık, pid, yetkili_mi) — ön plandaki pencere."""
+    u = _u32()
+    hwnd = u.GetForegroundWindow()
+    if not hwnd:
+        return "(yok)", 0, None
+    buf = ctypes.create_unicode_buffer(256)
+    u.GetWindowTextW(ctypes.c_void_p(hwnd), buf, 256)
+    pid = ctypes.c_uint32()
+    u.GetWindowThreadProcessId(ctypes.c_void_p(hwnd), ctypes.byref(pid))
+    return buf.value or "(başlıksız)", pid.value, _elevated_pid(pid.value)
+
+
+def i_am_admin():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def diagnose(kind):
+    """Girdi göndermeden önce: ön plandaki pencere yetki bakımından engel olur mu? Bir kez uyarır."""
+    try:
+        title, pid, el = fg_info()
+        if DEBUG:
+            print(f"[girdi] {kind} -> ön plan: '{title}' (pid {pid}, yetkili={el})")
+        if not i_am_admin() and el in (True, None) and title not in _warned:
+            _warned.add(title)
+            print(f"\n!! UYARI: '{title}' penceresi YÖNETİCİ yetkisiyle çalışıyor olabilir, Yama değil.\n"
+                  f"   Windows bu durumda girdiyi HATA VERMEDEN yutar (tıklama/tuş çalışmaz).\n"
+                  f"   Çözüm: baslat.bat'a sağ tık > Yönetici olarak çalıştır.\n")
+    except Exception as e:
+        if DEBUG:
+            print("[girdi] tanı hatası:", e)
+
+
+def selftest():
+    print("TANI: 8 saniye içinde Not Defteri'ni aç ve yazı alanına tıkla (oyunu değil).")
+    for i in range(8, 0, -1):
+        print(f"  {i}...", end="\r", flush=True); time.sleep(1)
+    title, pid, el = fg_info()
+    print(f"\nÖn plandaki pencere: '{title}'  yetkili={el}   Yama yönetici={i_am_admin()}")
+    try:
+        w_text("yama test 123"); w_key("Enter", []); w_text("sag tik testi ->")
+        w_move_abs(300, 300); time.sleep(0.2); w_click("left")
+        print("Gönderildi. Not Defteri'nde 'yama test 123' yazısı göründü mü?")
+        print("  GÖRÜNDÜYSE: Yama çalışıyor, sorun oyuna özel (yetki ya da oyunun koruması).")
+        print("  GÖRÜNMEDİYSE: Yama'yı yönetici olarak çalıştırmayı dene.")
+    except Exception as e:
+        print("SendInput hatası:", e)
+
 # İki ayrı iş parçacığı: ekran yakalama fareyi asla geciktirmesin.
 grab_worker = ThreadPoolExecutor(max_workers=1)
 input_worker = ThreadPoolExecutor(max_workers=1)
@@ -237,6 +322,8 @@ def _win_apply(m):
     global WIN_INPUT
     t = m.get("t")
     try:
+        if t in ("down", "click", "key", "text"):
+            diagnose(t)
         if t == "down":
             w_button(m.get("b"), True)
         elif t == "up":
@@ -517,9 +604,17 @@ def main():
     p.add_argument("--quality", type=int, default=55)
     p.add_argument("--scale", type=float, default=0.6)
     p.add_argument("--monitor", type=int, default=1, help="1 = ana ekran, 0 = hepsi")
+    p.add_argument("--debug", action="store_true", help="her girdiyi ve ön plandaki pencereyi yaz")
+    p.add_argument("--selftest", action="store_true", help="girdi tanı testi (Not Defteri ile)")
     p.add_argument("--confirm", action="store_true", help="her bağlantıda terminalden onay iste")
     p.add_argument("--view-only", action="store_true", help="sadece izle")
     a = p.parse_args()
+    global DEBUG
+    DEBUG = a.debug
+    if a.selftest:
+        if sys.platform != "win32":
+            sys.exit("--selftest sadece Windows'ta çalışır.")
+        selftest(); return
     note = ""
     if not a.password:
         a.password, fresh = load_password(a.new_password)
@@ -537,7 +632,7 @@ def main():
             pass
     url = f"http://{lan_ip()}:{a.port}"
     print("=" * 50)
-    print(" YAMA çalışıyor")
+    print(" YAMA v3.1 çalışıyor   girdi: " + ("SendInput (tarama kodu)" if WIN_INPUT else "pynput"))
     print(f" Aç      : {url}")
     print(f" Parola  : {a.password}" + note)
     print(" Tailscale ile: PC'nin 100.x.x.x adresini kullan. Durdurmak için Ctrl+C.")
