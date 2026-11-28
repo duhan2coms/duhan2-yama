@@ -329,7 +329,7 @@ addEventListener('keydown', (e) => { // fiziksel klavye
 
 // ---- Kısayol tuşları satırı ----
 const KEYROW = [['Win', 'Meta', []], ['Alt+Tab', 'Tab', ['Alt']], ['Ctrl+C', 'c', ['Control']], ['Ctrl+V', 'v', ['Control']], ['Ctrl+X', 'x', ['Control']],
-  ['Ctrl+A', 'a', ['Control']], ['Ctrl+Z', 'z', ['Control']], ['Esc', 'Escape', []], ['Tab', 'Tab', []], ['Alt+F4', 'F4', ['Alt']], ['Del', 'Delete', []], ['F5', 'F5', []],
+  ['Ctrl+G', 'g', ['Control']], ['Ctrl+A', 'a', ['Control']], ['Ctrl+Z', 'z', ['Control']], ['Esc', 'Escape', []], ['Tab', 'Tab', []], ['Alt+F4', 'F4', ['Alt']], ['Del', 'Delete', []], ['F5', 'F5', []],
   ['Enter', 'Enter', []], ['◀', 'ArrowLeft', []], ['▲', 'ArrowUp', []], ['▼', 'ArrowDown', []], ['▶', 'ArrowRight', []]];
 for (const [label, k, mods] of KEYROW) { const b = document.createElement('button'); b.textContent = label; b.onclick = () => send({ t: 'key', k, mods }); $('keys').appendChild(b); }
 $('bKeys').onclick = () => { const k = $('keys'); const on = k.style.display !== 'flex'; k.style.display = on ? 'flex' : 'none'; $('bKeys').classList.toggle('on', on); setTimeout(fit, 0); };
